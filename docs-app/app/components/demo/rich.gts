@@ -217,6 +217,13 @@ function seedSlides(handle: DocHandle): void {
   slides.put({ id: 'ship', title: 'Ship' })
 }
 
+const SLIDE_BODIES: Record<string, string> = {
+  Intro: 'Two people look at one deck. Each person can choose a slide.',
+  Plan: 'Follow a person: your deck then shows the slide of that person.',
+  Ship: 'Choose a slide again: the follow stops.',
+}
+const slideBody = (title: string) => SLIDE_BODIES[title] ?? title
+
 class SlidesPane extends Component<PaneSignature> {
   readonly follow = new FollowMachine()
 
@@ -232,7 +239,7 @@ class SlidesPane extends Component<PaneSignature> {
       @follow={{this.follow}}
       as |slide field title|
     >
-      <p>The body of {{title}} is the Tiptap field {{field}}.</p>
+      <p class='demo-slide-body' data-field={{field}}>{{slideBody title}}</p>
     </Slides>
   </template>
 }

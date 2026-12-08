@@ -3,8 +3,8 @@ import { InlayHarness } from './inlay-harness'
 
 /**
  * The room of a demo page of the guide: "Start a room", the link of the room, the engine, and a
- * note that tells where the two panes sync. `mode()` is `page`, `connecting`, `relay` or
- * `fallback`.
+ * note that tells where the two panes sync. `mode()` is `page`, `connecting`, `relay`,
+ * `fallback` (no relay) or `unsynced` (the relay did not send the document).
  */
 @Harness({ host: role('region', { name: 'Demo room' }) })
 export class DemoHarness extends InlayHarness {

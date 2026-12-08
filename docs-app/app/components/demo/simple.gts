@@ -2,6 +2,7 @@
 // of the page and the two panes of the kind.
 import { get, set } from '@ember/object'
 import { Form } from '@ember-formwright/ember'
+import '@ember-formwright/ember/theme.css'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { mountCode } from '@inlay-ts/codemirror'
 import { createDoc, openDoc } from '@inlay-ts/core'

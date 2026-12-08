@@ -30,13 +30,14 @@ import '@ember-joinery/ember/themes/zinc.css'
 import '@ember-joinery/ember/joinery.css'
 import './demo.css'
 
-type Mode = 'page' | 'connecting' | 'relay' | 'fallback'
+type Mode = 'page' | 'connecting' | 'relay' | 'fallback' | 'unsynced'
 
 const NOTES: Record<Mode, string> = {
   page: 'The two panes sync in this page. Start a room to open it in a second browser.',
   connecting: 'Connecting to the demo relay…',
   relay: 'The room is on the demo relay. Send the link to a second person.',
   fallback: 'The demo relay cannot be reached. The two panes sync in this page only.',
+  unsynced: 'The demo relay did not send the room in time. The two panes sync in this page only.',
 }
 
 /** The people of the two panes. In a room, the relay gives each connection its own user id. */
@@ -53,6 +54,10 @@ export interface DemoRoomSignature {
     seed: (handle: DocHandle) => void
     /** The engines that the kind can use. The first one is the default. */
     engines?: readonly EngineName[]
+    /** Connects the two panes to the relay. The default is `connectRoom`. */
+    connect?: typeof connectRoom
+    /** How long the second pane waits for the document from the relay, in ms. */
+    syncTimeout?: number
   }
   /** The block renders one pane: the document of the pane, and the name of its person. */
   Blocks: { default: [handle: DocHandle, name: string] }
@@ -130,7 +135,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (stale()) return
 
     let link = room
-      ? await connectRoom(
+      ? await (this.args.connect ?? connectRoom)(
           relayUrl(this.location.search),
           roomName(room),
           `${this.args.kind}-${this.engine}`,
@@ -142,20 +147,21 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (link) {
       // The first person in the room writes the sample. A second person gets it from the relay.
       if (left.map(META).get('kind') === undefined) this.args.seed(left)
-      const synced = await whenKind(right)
+      const synced = await whenKind(right, this.args.syncTimeout)
       if (stale()) return link.stop()
       // A pane opens its document only after the kind is there. Without it, use the page.
-      if (!synced) {
+      if (synced) {
+        this.mode = 'relay'
+      } else {
         link.stop()
         link = null
+        this.mode = 'unsynced'
       }
     }
-    if (link) {
-      this.mode = 'relay'
-    } else {
+    if (!link) {
       if (left.map(META).get('kind') === undefined) this.args.seed(left)
       link = linkInPage(left, right)
-      this.mode = room ? 'fallback' : 'page'
+      if (this.mode !== 'unsynced') this.mode = room ? 'fallback' : 'page'
     }
     this.#link = link
     this.panes = { left, right }
