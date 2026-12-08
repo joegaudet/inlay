@@ -1,0 +1,13 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/codemirror" },
+    { "path": "./packages/conformance" },
+    { "path": "./packages/core" },
+    { "path": "./packages/formwright" },
+    { "path": "./packages/lattice" },
+    { "path": "./packages/meridian" },
+    { "path": "./packages/spline" },
+    { "path": "./packages/test-support" }
+  ]
+}

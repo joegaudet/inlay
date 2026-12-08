@@ -1,0 +1,47 @@
+{
+  "name": "@inlay-ts/spline",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Co-edited Spline whiteboards on Inlay.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/inlay.git",
+    "directory": "packages/spline"
+  },
+  "homepage": "https://joegaudet.com/inlay/",
+  "bugs": "https://github.com/joegaudet/inlay/issues",
+  "keywords": [
+    "realtime",
+    "collaboration",
+    "crdt",
+    "ember"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,43 @@
+# Inlay
+
+Co-edited documents for Ember. Inlay is a tool of
+[Ember Workbench](https://joegaudet.com/ember-workbench/).
+
+Each kind of document is a set of records with a string rank: a board, an outline, code, a
+whiteboard, slides, a poll, a form and a map. The records sync through a
+[Dovetail](https://joegaudet.com/dovetail/) CRDT engine: Yjs, Loro or Automerge.
+`@inlay-ts/core` has no runtime dependency on Dovetail. It reads and writes a map, and a
+Dovetail `SharedMap` is such a map.
+
+An inlay is a piece of wood set into a surface, flush with it. Each piece keeps its own grain.
+
+Inlay is in development. No package is on npm yet. The plan is in [docs/plan.md](docs/plan.md).
+
+## Packages
+
+| Package                  | What it is                                                     |
+| ------------------------ | -------------------------------------------------------------- |
+| `@inlay-ts/core`         | Records, the string rank, the tree read rule and the kinds.    |
+| `@inlay-ts/conformance`  | The record convergence suite, on each Dovetail CRDT engine.    |
+| `@inlay-ts/ember`        | The outline, poll, slides and presence components, on Joinery. |
+| `@inlay-ts/test-support` | `InlayHarness` and the harnesses of the components.            |
+| `@inlay-ts/lattice`      | The Lattice board on records (private until I5).               |
+| `@inlay-ts/codemirror`   | Co-edited code in CodeMirror (private until I7).               |
+| `@inlay-ts/formwright`   | Co-edited form answers (private until I10).                    |
+| `@inlay-ts/spline`       | Co-edited Spline whiteboards (private until I11).              |
+| `@inlay-ts/meridian`     | Co-edited Meridian map drawings (private until I12).           |
+
+## Develop
+
+Use Node 24:
+
+```bash
+volta run --node 24.11.1 pnpm install
+volta run --node 24.11.1 pnpm gate
+```
+
+[docs/gate.md](docs/gate.md) explains each step of the gate.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

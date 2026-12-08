@@ -1,0 +1,22 @@
+{
+  "name": "Inlay",
+  "logo": "logo.svg",
+  "links": [
+    ["Guide", "guide/"],
+    ["Stories", "stories/"],
+    ["GitHub", "https://github.com/joegaudet/inlay"]
+  ],
+  "targets": [
+    {
+      "type": "html",
+      "root": "docs/site",
+      "pages": ["index.html"]
+    },
+    {
+      "type": "gts",
+      "file": "docs-app/app/components/workbench-footer.gts",
+      "base": "https://joegaudet.com/inlay/",
+      "css": "docs-app/app/styles/workbench-footer.css"
+    }
+  ]
+}
