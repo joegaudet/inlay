@@ -5,6 +5,7 @@ import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
+import { sheetSuite } from './sheet.ts'
 
 describe('Automerge', () => {
   recordsSuite(() => automergeEngine())
@@ -12,4 +13,5 @@ describe('Automerge', () => {
   pollSuite(() => automergeEngine())
   formSuite(() => automergeEngine())
   whiteboardSuite(() => automergeEngine())
+  sheetSuite(() => automergeEngine())
 })

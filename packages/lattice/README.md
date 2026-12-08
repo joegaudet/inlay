@@ -34,4 +34,25 @@ cards.add({ id: 'c1', title: 'Write the PRD', status: 'todo' })
   the first place after the number ranks of the lane, because no string rank sorts before a
   number rank.
 
+## The sheet
+
+`@inlay-ts/lattice/sheet` keeps a Lattice sheet (`@ember-lattice/sheet` 1.2) on a sheet document
+(work item I16, ADR 0005). Install `@ember-lattice/sheet`: it is an optional peer.
+
+```ts
+import { readSheet, sheetCollab, writeSheetOps } from '@inlay-ts/lattice/sheet'
+
+createDoc(handle, 'sheet')
+writeSheetOps(handle, [{ type: 'addSheet', id: 's1', name: 'Budget', rows: ['r1'], cols: ['a'] }])
+const book = new Workbook(engine)
+await book.load(readSheet(handle))
+const collab = sheetCollab(handle, book) // the @collab of <LatticeSheet>
+```
+
+- The sheets, the rows and the columns are records of `records:sheet`. Two rows that two people
+  insert at the same place both stay.
+- Each field of each cell is its own key (the last write wins).
+- `sheetCollab` implements the `SheetCollab` of Lattice: local ops, undo, redo, the ops of the
+  other people, and presence through the view field of the Inlay presence.
+
 MIT licence.

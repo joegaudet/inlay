@@ -6,6 +6,7 @@ import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
+import { sheetSuite } from './sheet.ts'
 import { slidesSuite } from './slides.ts'
 
 describe('Loro', () => {
@@ -14,6 +15,7 @@ describe('Loro', () => {
   pollSuite(() => loroEngine())
   formSuite(() => loroEngine())
   whiteboardSuite(() => loroEngine())
+  sheetSuite(() => loroEngine())
   // The Loro Tiptap binding keeps a field in the root map of its name.
   slidesSuite(
     () => loroEngine(),
