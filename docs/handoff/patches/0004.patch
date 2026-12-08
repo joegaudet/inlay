@@ -1,0 +1,518 @@
+From 63f5adfa3180bdc6650be76ec38e722c32200635 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 18:59:03 +0000
+Subject: [PATCH 4/4] Records, a string rank and the tree read rule (document
+ types WI-1)
+
+records(handle, name) keeps ordered records and trees in one shared map,
+so it works on Yjs, Loro and Automerge. rankBetween gives a string rank
+that does not run out. A record with a deleted parent shows under the
+root, and a parent loop breaks at its smallest id (ADR 0032).
+
+The engine suite gets a records block for each engine, with a seeded
+convergence test of 100 runs on 2 to 5 peers, and a test that two
+offline writes of one map key keep one whole value.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Ahyfgcs6ispR1hfDArf2wM
+---
+ .changeset/records.md               |   8 ++
+ packages/crdt/src/index.ts          |   3 +
+ packages/crdt/src/rank.ts           |  45 ++++++++
+ packages/crdt/src/records.ts        | 170 ++++++++++++++++++++++++++++
+ packages/crdt/tests/engine-suite.ts | 159 +++++++++++++++++++++++++-
+ packages/crdt/tests/rank.test.ts    |  37 ++++++
+ 6 files changed, 421 insertions(+), 1 deletion(-)
+ create mode 100644 .changeset/records.md
+ create mode 100644 packages/crdt/src/rank.ts
+ create mode 100644 packages/crdt/src/records.ts
+ create mode 100644 packages/crdt/tests/rank.test.ts
+
+diff --git a/.changeset/records.md b/.changeset/records.md
+new file mode 100644
+index 0000000..c618b00
+--- /dev/null
++++ b/.changeset/records.md
+@@ -0,0 +1,8 @@
++---
++'@dovetail-ts/crdt': minor
++---
++
++`records(handle, name)` gives ordered records and trees on a shared map, on each engine:
++`put`, `patch`, `move`, `remove`, `children` and `parentOf`. `rankBetween` gives a string rank
++between two ranks. A record with a deleted parent shows under the root, and a parent loop
++breaks at its smallest id (ADR 0032).
+diff --git a/packages/crdt/src/index.ts b/packages/crdt/src/index.ts
+index a78e503..788d730 100644
+--- a/packages/crdt/src/index.ts
++++ b/packages/crdt/src/index.ts
+@@ -17,5 +17,8 @@ export type {
+   Version,
+ } from './engine'
+ export { JsonAwareness } from './awareness'
++export { compareRanks, rankBetween } from './rank'
++export { Records, records } from './records'
++export type { DocRecord, NewRecord, Place } from './records'
+ export { MemoryDocCache, MemoryDocStorage } from './storage'
+ export type { DocCache, DocKey, DocStorage } from './storage'
+diff --git a/packages/crdt/src/rank.ts b/packages/crdt/src/rank.ts
+new file mode 100644
+index 0000000..8dce1d1
+--- /dev/null
++++ b/packages/crdt/src/rank.ts
+@@ -0,0 +1,45 @@
++// A rank is a string that gives the order of records (a fractional index). A new rank between
++// two ranks always exists, so a move never runs out of space (ADR 0032).
++
++/** The digits of a rank, in the order of their character codes. */
++const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
++const VALID = /^[0-9A-Za-z]*[1-9A-Za-z]$/
++
++function check(rank: string): void {
++  if (!VALID.test(rank)) {
++    throw new RangeError(`"${rank}" is not a rank: use 0-9, A-Z and a-z, with no 0 at the end.`)
++  }
++}
++
++/** The midpoint of two fractions `0.a` and `0.b`. `b` null is 1. `a` < `b`. */
++function midpoint(a: string, b: string | null): string {
++  if (b !== null) {
++    let n = 0
++    while ((a[n] ?? '0') === b[n]) n++
++    if (n > 0) return b.slice(0, n) + midpoint(a.slice(n), b.slice(n))
++  }
++  const low = a ? DIGITS.indexOf(a[0]!) : 0
++  const high = b !== null ? DIGITS.indexOf(b[0]!) : DIGITS.length
++  if (high - low > 1) return DIGITS[Math.round((low + high) / 2)]!
++  if (b !== null && b.length > 1) return b.slice(0, 1)
++  return DIGITS[low]! + midpoint(a.slice(1), null)
++}
++
++/**
++ * A rank between `before` and `after`. Without `before`, the rank is before `after`; without
++ * `after`, it is after `before`; without both, it is the first rank. Throws a `RangeError` when a
++ * rank is not valid, or when `before` is not less than `after`.
++ */
++export function rankBetween(before?: string | null, after?: string | null): string {
++  if (before) check(before)
++  if (after) check(after)
++  if (before && after && before >= after) {
++    throw new RangeError(`"${before}" is not before "${after}".`)
++  }
++  return midpoint(before ?? '', after || null)
++}
++
++/** Compares two ranks, for a sort. */
++export function compareRanks(a: string, b: string): number {
++  return a < b ? -1 : a > b ? 1 : 0
++}
+diff --git a/packages/crdt/src/records.ts b/packages/crdt/src/records.ts
+new file mode 100644
+index 0000000..efa659e
+--- /dev/null
++++ b/packages/crdt/src/records.ts
+@@ -0,0 +1,170 @@
++// Records: JSON objects by id in one shared map, with a rank for the order and a parent for trees
++// (ADR 0032). The model uses only SharedMap, so it works on each engine.
++import { compareRanks, rankBetween } from './rank'
++import type { DocHandle, JsonObject, JsonValue, SharedMap } from './engine'
++
++/** One record. `parent` is the id of the record that contains it, or null for the root. */
++export interface DocRecord extends JsonObject {
++  id: string
++  rank: string
++  parent: string | null
++}
++
++/** The fields of a new record. `rank` and `parent` come from the place. */
++export type NewRecord = { id: string } & { [field: string]: JsonValue }
++
++/**
++ * Where a record goes: under `parent` (the root when absent), after the record `after` or before
++ * the record `before`. With neither, the record goes to the end of the parent.
++ */
++export interface Place {
++  parent?: string | null
++  after?: string
++  before?: string
++}
++
++function isRecord(key: string, value: JsonValue | undefined): value is DocRecord {
++  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
++  return (
++    value.id === key &&
++    typeof value.rank === 'string' &&
++    (value.parent === null || typeof value.parent === 'string')
++  )
++}
++
++function byRank(a: DocRecord, b: DocRecord): number {
++  return compareRanks(a.rank, b.rank) || compareRanks(a.id, b.id)
++}
++
++/** The records in the map of a document. */
++export class Records {
++  constructor(readonly map: SharedMap) {}
++
++  /** The record `id`, or undefined. A map value that is not a record is ignored. */
++  get(id: string): DocRecord | undefined {
++    const value = this.map.get(id)
++    return isRecord(id, value) ? value : undefined
++  }
++
++  /** All records, in no fixed order. */
++  all(): DocRecord[] {
++    return this.map.entries().flatMap(([key, value]) => (isRecord(key, value) ? [value] : []))
++  }
++
++  /**
++   * The parent that a client shows for `id`. A record with a deleted parent shows under the
++   * root. In a parent loop, the record with the smallest id shows under the root.
++   */
++  parentOf(id: string): string | null {
++    return this.parents().get(id) ?? null
++  }
++
++  /** The records that show under `parent` (null: the root), by rank, then by id. */
++  children(parent: string | null): DocRecord[] {
++    const parents = this.parents()
++    return this.all()
++      .filter(record => parents.get(record.id) === parent)
++      .sort(byRank)
++  }
++
++  /** Adds a record at `place`. Throws when the id exists. */
++  put(record: NewRecord, place: Place = {}, origin?: unknown): DocRecord {
++    if (this.get(record.id)) throw new Error(`A record with the id "${record.id}" exists.`)
++    const value: DocRecord = { ...record, ...this.at(place, record.id) }
++    this.map.set(record.id, value, origin)
++    return value
++  }
++
++  /** Changes fields of the record `id`. The id, rank and parent do not change. */
++  patch(id: string, fields: JsonObject, origin?: unknown): DocRecord {
++    const current = this.require(id)
++    const value: DocRecord = {
++      ...current,
++      ...fields,
++      id,
++      rank: current.rank,
++      parent: current.parent,
++    }
++    this.map.set(id, value, origin)
++    return value
++  }
++
++  /** Moves the record `id` to `place`. */
++  move(id: string, place: Place, origin?: unknown): DocRecord {
++    const value: DocRecord = { ...this.require(id), ...this.at(place, id) }
++    this.map.set(id, value, origin)
++    return value
++  }
++
++  /** Removes the record `id`. Its children show under the root until a person moves them. */
++  remove(id: string, origin?: unknown): void {
++    this.require(id)
++    this.map.delete(id, origin)
++  }
++
++  /** Calls `listener` with the changed ids, for local and merged changes. */
++  onChange(listener: (ids: string[], origin: unknown) => void): () => void {
++    return this.map.onChange(listener)
++  }
++
++  private require(id: string): DocRecord {
++    const record = this.get(id)
++    if (!record) throw new Error(`There is no record with the id "${id}".`)
++    return record
++  }
++
++  /** The rank and parent of a place, for the record `self`. */
++  private at(place: Place, self: string): { rank: string; parent: string | null } {
++    const anchorId = place.after ?? place.before
++    const anchor = anchorId === undefined ? undefined : this.require(anchorId)
++    const parent = anchor ? this.parentOf(anchor.id) : (place.parent ?? null)
++    const siblings = this.children(parent).filter(record => record.id !== self)
++    const index = anchor
++      ? siblings.findIndex(record => record.id === anchor.id) + (place.after ? 1 : 0)
++      : siblings.length
++    // Two peers can give two records the same rank. There is no rank between equal ranks, so
++    // the record goes after all records with the rank before it.
++    const before = siblings[index - 1]?.rank
++    let next = index
++    while (before !== undefined && next < siblings.length && siblings[next]!.rank <= before) next++
++    return { rank: rankBetween(before, siblings[next]?.rank), parent }
++  }
++
++  /** The parent that a client shows for each record (the read rule of ADR 0032). */
++  private parents(): Map<string, string | null> {
++    const records = this.all()
++    const live = new Set(records.map(record => record.id))
++    const parents = new Map<string, string | null>()
++    for (const record of records) {
++      parents.set(
++        record.id,
++        record.parent !== null && live.has(record.parent) ? record.parent : null,
++      )
++    }
++    // Each record has one parent, so each loop is a cycle of a functional graph. Break each cycle
++    // at its smallest id. The cycles do not share records, so the order of the walk does not
++    // change the result.
++    const done = new Set<string>()
++    for (const start of [...live].sort(compareRanks)) {
++      const path: string[] = []
++      const onPath = new Set<string>()
++      let id: string | null = start
++      while (id !== null && !done.has(id) && !onPath.has(id)) {
++        path.push(id)
++        onPath.add(id)
++        id = parents.get(id) ?? null
++      }
++      if (id !== null && onPath.has(id)) {
++        const cycle = path.slice(path.indexOf(id))
++        parents.set(cycle.sort(compareRanks)[0]!, null)
++      }
++      for (const visited of path) done.add(visited)
++    }
++    return parents
++  }
++}
++
++/** The records in the map `name` of `handle`. */
++export function records(handle: DocHandle, name: string): Records {
++  return new Records(handle.map(name))
++}
+diff --git a/packages/crdt/tests/engine-suite.ts b/packages/crdt/tests/engine-suite.ts
+index cce1dcc..a46bec6 100644
+--- a/packages/crdt/tests/engine-suite.ts
++++ b/packages/crdt/tests/engine-suite.ts
+@@ -1,7 +1,13 @@
+ // The shared tests of a DocEngine. Each engine package runs them with a fixture that edits the
+ // text of its documents, because DocHandle has no content API.
+ import { afterEach, describe, expect, it } from 'vitest'
+-import { applySyncStep, CapabilityError, MemoryDocStorage, syncStep1 } from '../src/index.ts'
++import {
++  applySyncStep,
++  CapabilityError,
++  MemoryDocStorage,
++  records,
++  syncStep1,
++} from '../src/index.ts'
+ import type { DocEngine, DocHandle, EngineCapabilities } from '../src/index.ts'
+ 
+ export const REMOTE = 'remote'
+@@ -174,6 +180,21 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
+       ])
+     })
+ 
++    it('keeps one whole value when two offline peers write one key', () => {
++      const a = make()
++      a.map('m').set('k', { id: 'k', rank: 'V', tags: ['x'] })
++      const b = peer(a)
++      a.map('m').set('k', { id: 'k', rank: 'a', tags: ['a'] })
++      b.map('m').set('k', { id: 'k', rank: 'b', tags: ['b'] })
++      sync(a, b)
++      const value = a.map('m').get('k')
++      expect(b.map('m').get('k')).toEqual(value)
++      expect([
++        { id: 'k', rank: 'a', tags: ['a'] },
++        { id: 'k', rank: 'b', tags: ['b'] },
++      ]).toContainEqual(value)
++    })
++
+     it('keeps the keys that two offline peers write to one map', () => {
+       const a = make()
+       const b = peer(a)
+@@ -300,6 +321,131 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
+     }
+   })
+ 
++  describe('records', () => {
++    /** A document with the records `names`, in that order under the root, and a peer of it. */
++    function twoPeers(...names: string[]): [H, H] {
++      const a = make()
++      const list = records(a, 'records:test')
++      for (const id of names) list.put({ id })
++      return [a, peer(a)]
++    }
++
++    const ids = (handle: DocHandle, parent: string | null = null) =>
++      records(handle, 'records:test')
++        .children(parent)
++        .map(record => record.id)
++
++    it('put, move and remove records in order', () => {
++      const list = records(make(), 'records:test')
++      list.put({ id: 'a', title: 'A' })
++      list.put({ id: 'b' })
++      list.put({ id: 'c' }, { after: 'a' })
++      expect(list.children(null).map(r => r.id)).toEqual(['a', 'c', 'b'])
++      expect(list.get('a')).toMatchObject({ id: 'a', title: 'A', parent: null })
++      list.move('b', { before: 'a' })
++      expect(list.children(null).map(r => r.id)).toEqual(['b', 'a', 'c'])
++      list.move('c', { parent: 'a' })
++      expect(list.children(null).map(r => r.id)).toEqual(['b', 'a'])
++      expect(list.children('a').map(r => r.id)).toEqual(['c'])
++      list.patch('a', { title: 'A2' })
++      expect(list.get('a')).toMatchObject({ title: 'A2', rank: list.get('a')?.rank })
++      list.remove('b')
++      expect(list.get('b')).toBeUndefined()
++      expect(() => list.move('b', {})).toThrow(/no record/)
++      expect(() => list.put({ id: 'a' })).toThrow(/exists/)
++    })
++
++    it('tell the listeners about changes, with the origin', () => {
++      const list = records(make(), 'records:test')
++      const seen: [string[], unknown][] = []
++      const stop = list.onChange((changed, origin) => seen.push([changed, origin]))
++      list.put({ id: 'a' }, {}, 'me')
++      stop()
++      list.put({ id: 'b' })
++      expect(seen).toEqual([[['a'], 'me']])
++    })
++
++    it('ignore map values that are not records', () => {
++      const handle = make()
++      handle.map('records:test').set('x', 'not a record')
++      handle.map('records:test').set('y', { id: 'z', rank: 'V', parent: null })
++      expect(ids(handle)).toEqual([])
++    })
++
++    it('give one order when two peers move to the same place offline (FR-2)', () => {
++      const [a, b] = twoPeers('x', 'y')
++      records(a, 'records:test').put({ id: 'p' }, { after: 'x' })
++      records(b, 'records:test').put({ id: 'q' }, { after: 'x' })
++      sync(a, b)
++      expect(ids(a)).toEqual(ids(b))
++      expect(ids(a).slice(1, 3).sort()).toEqual(['p', 'q'])
++    })
++
++    it('show a record under the root when a peer deletes its parent (FR-3)', () => {
++      const [a, b] = twoPeers('p', 'c')
++      records(a, 'records:test').remove('p')
++      records(b, 'records:test').move('c', { parent: 'p' })
++      sync(a, b)
++      expect(ids(a)).toEqual(['c'])
++      expect(ids(b)).toEqual(['c'])
++    })
++
++    it('break a loop of two concurrent moves at the smallest id (FR-3)', () => {
++      const [a, b] = twoPeers('a', 'b')
++      records(a, 'records:test').move('a', { parent: 'b' })
++      records(b, 'records:test').move('b', { parent: 'a' })
++      sync(a, b)
++      for (const handle of [a, b]) {
++        expect(ids(handle)).toEqual(['a'])
++        expect(ids(handle, 'a')).toEqual(['b'])
++        expect(records(handle, 'records:test').parentOf('a')).toBeNull()
++      }
++    })
++
++    it('converge after random moves, edits and deletes (NFR-1)', () => {
++      for (let run = 0; run < 100; run++) {
++        const random = seeded(run + 1)
++        const [first] = twoPeers('n0', 'n1', 'n2')
++        const peers = [first, ...Array.from({ length: 1 + (run % 4) }, () => peer(first))]
++        for (let step = 0; step < 20; step++) {
++          const handle = peers[Math.floor(random() * peers.length)]!
++          const list = records(handle, 'records:test')
++          const live = list.all().map(record => record.id)
++          const pick = () => live[Math.floor(random() * live.length)]
++          const action = random()
++          if (action < 0.3 || live.length === 0)
++            list.put({ id: `n${run}-${step}` }, { after: pick() })
++          else if (action < 0.7) {
++            const id = pick()!
++            const target = pick()
++            list.move(
++              id,
++              random() < 0.5 && target !== id
++                ? { parent: target }
++                : { before: target === id ? undefined : target },
++            )
++          } else if (action < 0.85) list.patch(pick()!, { step })
++          else list.remove(pick()!)
++          if (random() < 0.2) {
++            const other = peers[Math.floor(random() * peers.length)]!
++            if (other !== handle) sync(handle, other)
++          }
++        }
++        for (const a of peers) for (const b of peers) if (a !== b) sync(a, b)
++        const shape = (handle: DocHandle) => {
++          const list = records(handle, 'records:test')
++          const tree = (parent: string | null): unknown[] =>
++            list.children(parent).map(record => [record.id, record.step, tree(record.id)])
++          return tree(null)
++        }
++        const expected = shape(peers[0]!)
++        const count = JSON.stringify(expected).match(/"n/g)?.length ?? 0
++        expect(count).toBe(records(peers[0]!, 'records:test').all().length)
++        for (const handle of peers) expect(shape(handle)).toEqual(expected)
++      }
++    })
++  })
++
+   describe('awareness', () => {
+     it('sends the local state and applies remote states', () => {
+       const a = make()
+@@ -462,3 +608,14 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
+     })
+   })
+ }
++
++/** A small random number generator with a seed, so that a failed run can run again. */
++function seeded(seed: number): () => number {
++  let state = seed >>> 0
++  return () => {
++    state = (state + 0x6d2b79f5) >>> 0
++    let value = Math.imul(state ^ (state >>> 15), 1 | state)
++    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value
++    return ((value ^ (value >>> 14)) >>> 0) / 4294967296
++  }
++}
+diff --git a/packages/crdt/tests/rank.test.ts b/packages/crdt/tests/rank.test.ts
+new file mode 100644
+index 0000000..9fcf9cd
+--- /dev/null
++++ b/packages/crdt/tests/rank.test.ts
+@@ -0,0 +1,37 @@
++import { describe, expect, it } from 'vitest'
++import { rankBetween } from '../src/index.ts'
++
++describe('rankBetween', () => {
++  it('gives a first rank, and ranks before and after it', () => {
++    const first = rankBetween()
++    expect(first).toBe('V')
++    expect(rankBetween(first) > first).toBe(true)
++    expect(rankBetween(undefined, first) < first).toBe(true)
++  })
++
++  it('gives a rank between two neighbours', () => {
++    expect(rankBetween('a', 'b')).toBe('aV')
++    const rank = rankBetween('a', 'aV')
++    expect(rank > 'a' && rank < 'aV').toBe(true)
++  })
++
++  it('does not run out: 10,000 moves to the place just after the first (FR-2)', () => {
++    const first = rankBetween()
++    let after = rankBetween(first)
++    const seen = new Set<string>()
++    for (let i = 0; i < 10_000; i++) {
++      const rank = rankBetween(first, after)
++      expect(rank > first && rank < after).toBe(true)
++      expect(seen.has(rank)).toBe(false)
++      seen.add(rank)
++      after = rank
++    }
++  })
++
++  it('refuses ranks that are not in order or not valid', () => {
++    expect(() => rankBetween('b', 'a')).toThrow(RangeError)
++    expect(() => rankBetween('a', 'a')).toThrow(RangeError)
++    expect(() => rankBetween('a0')).toThrow(RangeError)
++    expect(() => rankBetween('a-')).toThrow(RangeError)
++  })
++})
+-- 
+2.43.0
+
