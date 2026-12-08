@@ -4,6 +4,7 @@ Each decision of Inlay is a Markdown file `NNNN-slug.md` in this folder, numbere
 Change a decision only with the maintainer's agreement, and record the change in
 [the plan](../plan.md).
 
-| ADR                              | Title                                             | Status   |
-| -------------------------------- | ------------------------------------------------- | -------- |
-| [0001](0001-record-documents.md) | Co-edited documents on records with a string rank | Proposed |
+| ADR                               | Title                                             | Status   |
+| --------------------------------- | ------------------------------------------------- | -------- |
+| [0001](0001-record-documents.md)  | Co-edited documents on records with a string rank | Proposed |
+| [0002](0002-follow-statechart.md) | One Switchyard statechart for follow mode         | Proposed |
