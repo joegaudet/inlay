@@ -1,11 +1,24 @@
 import { describe } from 'vitest'
-import { loroEngine } from '@dovetail-ts/crdt-loro'
+import { LoroDocHandle, loroEngine } from '@dovetail-ts/crdt-loro'
+import type { DocHandle } from '@dovetail-ts/crdt'
 import { kindsSuite } from './kinds.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
+import { slidesSuite } from './slides.ts'
 
 describe('Loro', () => {
   recordsSuite(() => loroEngine())
   kindsSuite(() => loroEngine())
   pollSuite(() => loroEngine())
+  // The Loro Tiptap binding keeps a field in the root map of its name.
+  slidesSuite(
+    () => loroEngine(),
+    (handle, field, text) => loro(handle).transact(doc => doc.getMap(field).set('text', text)),
+    (handle, field) => String(loro(handle).doc.getMap(field).get('text')),
+  )
 })
+
+function loro(handle: DocHandle): LoroDocHandle {
+  if (!(handle instanceof LoroDocHandle)) throw new Error('Not a Loro document.')
+  return handle
+}

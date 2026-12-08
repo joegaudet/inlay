@@ -1,7 +1,8 @@
 # 0002: One Switchyard statechart for follow mode
 
-Status: proposed (2026-12-08). It needs the maintainer's approval of a new dependency. It is
-open decision G15 of [the plan](../plan.md).
+Status: accepted (2026-12-08). The maintainer approved G15 of [the plan](../plan.md) on
+2026-12-08: `@switchyard-ts/core` and `@real-enums/core` in `@inlay-ts/ember`. Work item I8
+built the statechart.
 
 ## Context
 
@@ -39,22 +40,24 @@ for the life cycle of a connection (`ConnectionMachine` in `@dovetail-ts/core`).
   | `unfollow` | `following` | `idle`      | The user stops follow.                    |
 
 - The PRD does not say what occurs when the person leaves. The event `left` is a proposal. Add it
-  to FR-11 if the maintainer agrees.
+  to FR-11 if the maintainer agrees. Work item I8 builds it, and FR-11 does not have it yet.
 - The statechart does not write the view. The limit of 10 writes each second stays with the
   client that writes its view.
 - The Jig stories of follow show the live chart with `<SwitchyardDebug>` of
   `@switchyard-ts/ember/debug`. The guide shows the diagram from `toMermaid` of
   `@switchyard-ts/graph`.
 
-## Open points
+## Resolved points
 
-- **The package.** `@inlay-ts/core` has no runtime dependency, so the statechart is not there.
-  Dovetail writes its statechart in a plain TypeScript package. The Ember addon of Inlay compiles
-  decorators with `decorator-transforms`. Nobody has checked that it compiles the decorators of
-  Switchyard. A spike decides between `@inlay-ts/ember` and a new plain TypeScript package. A new
-  package needs a reference in the root `tsconfig.json`, which is a shared file.
-- **The dependency.** `@switchyard-ts/core` is not in the approved dependencies (G5). It has the
-  peer dependency `@real-enums/core`. The maintainer must approve both.
+- **The package is `@inlay-ts/ember`.** `@inlay-ts/core` has no runtime dependency, so the
+  statechart is not there. The spike of I8 compiled `FollowMachine` with the Babel config of the
+  addon (`decorator-transforms`), and the machine ran: `idle`, `following`, `idle`. The three
+  build paths compile it: the Rollup build of the addon, the Vitest run of
+  `packages/ember/tests/follow.test.ts`, and the `test-app` build that runs the render tests of
+  `<Slides>`. So no new plain TypeScript package is necessary, and the root `tsconfig.json` does
+  not change.
+- **The dependency.** The maintainer approved `@switchyard-ts/core` (0.8.0) and
+  `@real-enums/core` (2.3.1). They were already in the lockfile.
 
 ## Alternatives
 
