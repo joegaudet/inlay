@@ -19,8 +19,11 @@ export const LIMITS = {
   maxDocBytes: 1024 * 1024,
   /** The documents of one room: a demo page uses one or two. */
   maxDocsPerRoom: 16,
-  /** The frames per second of one connection. */
-  maxMessagesPerSecond: 30,
+  /**
+   * The frames per second of one connection. A drag sends one update and one awareness frame for
+   * each pointer move (`DocSession` does not combine them), so 60 moves need 120 frames.
+   */
+  maxMessagesPerSecond: 150,
   /** The rooms that one connection can join. */
   maxRooms: 4,
   /** The open connections of one instance. */

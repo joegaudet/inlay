@@ -49,7 +49,8 @@ bus (Lumberyard ADR-0007).
   - A frame has 256 KiB or less.
   - The awareness states pass through the relay with the default check of Dovetail, which sets
     `state.user.id` to the anonymous id of the connection.
-- **Rate.** A connection can send 30 frames each second, and join 4 rooms. An instance keeps 500
+- **Rate.** A connection can send 150 frames each second, and join 4 rooms. A drag sends one
+  update and one awareness frame for each pointer move, so a drag at 60 Hz sends 120 frames. An instance keeps 500
   connections or fewer.
 - **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev` and
   `http://localhost:<port>` can use the relay. The relay checks the `Origin` header of each HTTP

@@ -203,6 +203,19 @@ describe('the relay', () => {
     ana.socket.close()
   })
 
+  it('allows a drag: one update and one awareness frame for each pointer move at 60 Hz', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:drag-test'
+    ana.send({ type: 'join', id: 'j1', room })
+    assert.equal((await ana.next())['type'], 'ack')
+    for (let i = 0; i < 60; i++) {
+      ana.send({ type: 'ping', id: `p${i}` })
+      ana.send({ type: 'ping', id: `q${i}` })
+    }
+    for (let i = 0; i < 120; i++) assert.notEqual((await ana.next())['code'], 'rate-limited')
+    ana.socket.close()
+  })
+
   it('limits the rate of each connection', async () => {
     const ana = await client()
     for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++)
