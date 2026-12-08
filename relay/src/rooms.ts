@@ -1,0 +1,90 @@
+// The rooms of the demo relay (ADR 0003). A room is anonymous: its name has a random id that the
+// page makes. The relay keeps the time of the first join of each room, refuses the room after
+// 24 hours, and purges its documents.
+import type { PgQueryable } from '@dovetail-ts/server/postgres'
+
+/** The names of the rooms that the relay accepts. */
+export const ROOM = /^inlay-demo:[a-z0-9-]{8,64}$/
+
+/** The names of the documents in a room, for example `board-yjs`. */
+export const DOC = /^[a-z0-9-]{1,40}$/
+
+/** The time limit of a room, in ms: 24 hours. */
+export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000
+
+/** The table of the rooms. The Dovetail tables come from `migrate` of `@dovetail-ts/server`. */
+export const ROOMS_SCHEMA = [
+  `create table if not exists inlay_relay_rooms (
+    room text primary key,
+    created_at timestamptz not null default now()
+  )`,
+  'create index if not exists inlay_relay_rooms_created on inlay_relay_rooms (created_at)',
+]
+
+export class Rooms {
+  /** The time of the first join of each room that this instance saw, in ms. */
+  readonly #created = new Map<string, number>()
+  /** The old rooms that this instance purged. */
+  readonly #purged = new Set<string>()
+
+  readonly db: PgQueryable
+  readonly now: () => number
+
+  constructor(db: PgQueryable, now: () => number = Date.now) {
+    this.db = db
+    this.now = now
+  }
+
+  /** Makes the table of the rooms when it is not there. */
+  async migrate(): Promise<void> {
+    for (const statement of ROOMS_SCHEMA) await this.db.query(statement)
+  }
+
+  /**
+   * True when a client can join or write the room `room`: the name matches `ROOM`, and the room
+   * is younger than 24 hours. The first join keeps the time. The relay calls it for each join and
+   * each write, so it reads the database once for each room. An old room is purged.
+   */
+  async allow(room: string): Promise<boolean> {
+    if (!ROOM.test(room)) return false
+    let created = this.#created.get(room)
+    if (created === undefined) {
+      const { rows } = await this.db.query<{ created_at: Date | string }>(
+        `insert into inlay_relay_rooms (room, created_at) values ($1, $2)
+         on conflict (room) do update set room = excluded.room
+         returning created_at`,
+        [room, new Date(this.now()).toISOString()],
+      )
+      created = rows[0] ? new Date(rows[0].created_at).getTime() : this.now()
+      this.#created.set(room, created)
+    }
+    if (this.now() - created < ROOM_LIFETIME_MS) return true
+    if (!this.#purged.has(room)) {
+      this.#purged.add(room)
+      await this.purge(room)
+    }
+    return false
+  }
+
+  /** Deletes the documents of each room that is older than 24 hours. Gives the count of rooms. */
+  async purgeOld(): Promise<number> {
+    const before = new Date(this.now() - ROOM_LIFETIME_MS).toISOString()
+    const { rows } = await this.db.query<{ room: string }>(
+      `select distinct d.room from dovetail_docs d
+       join inlay_relay_rooms r on r.room = d.room
+       where r.created_at <= $1`,
+      [before],
+    )
+    for (const { room } of rows) await this.purge(room)
+    return rows.length
+  }
+
+  /**
+   * Deletes the documents of `room`. The row of the room stays, so the name stays refused: a new
+   * room needs a new random id.
+   */
+  async purge(room: string): Promise<void> {
+    await this.db.query('delete from dovetail_doc_updates where room = $1', [room])
+    await this.db.query('delete from dovetail_docs where room = $1', [room])
+  }
+}

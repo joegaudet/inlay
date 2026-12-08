@@ -64,6 +64,7 @@ file changes only the Inlay track, and the Dovetail items that Inlay needs.
 | G13 | The key for the kind and version: `inlay:meta`, or `dovetail:meta` with a Dovetail ADR                           | `inlay:meta`. Dovetail keeps its own prefix, and Inlay gets its own.                                                                                     | I4                  |
 | G14 | First release: 0.1.0 after M2, or wait for M6                                                                    | 0.1.0 after M2 (core, conformance, board). The kinds come in 0.x minors. 1.0 comes at M7.                                                                | M2                  |
 | G15 | Switchyard for follow mode (FR-11): approve `@switchyard-ts/core` and `@real-enums/core`, and choose the package | **Closed (2026-12-08).** Approved. The statechart is in `@inlay-ts/ember`; the spike of I8 passed ([ADR 0002](adr/0002-follow-statechart.md), accepted). | I8, I11 or I12      |
+| G16 | The demo relay (I14): a Dovetail server on Vercel Functions for anonymous demo rooms                             | **Closed (2026-12-08).** Chosen in the demos program. The relay is the private app `relay/` ([ADR 0003](adr/0003-demo-relay.md), accepted).              | I14                 |
 
 ## 5. Packages and dependencies
 

@@ -2,6 +2,8 @@ packages:
   - 'packages/*'
   - 'test-app'
   - 'docs-app'
+  # The demo relay (ADR 0003): a private app, not a package.
+  - 'relay'
 
 allowBuilds:
   core-js: false
@@ -20,6 +22,9 @@ minimumReleaseAgeExclude:
   - '@ember-lattice/ember@1.2.0'
   - '@ember-lattice/protocol@1.2.0'
   - '@ember-lattice/virtual@1.2.0'
+  - '@dovetail-ts/protocol@2.0.0'
+  - '@dovetail-ts/server@2.0.0'
+  - '@electric-sql/pglite@0.6.3'
 
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.
