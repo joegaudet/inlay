@@ -142,11 +142,18 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     if (link) {
       // The first person in the room writes the sample. A second person gets it from the relay.
       if (left.map(META).get('kind') === undefined) this.args.seed(left)
-      await whenKind(right)
+      const synced = await whenKind(right)
       if (stale()) return link.stop()
+      // A pane opens its document only after the kind is there. Without it, use the page.
+      if (!synced) {
+        link.stop()
+        link = null
+      }
+    }
+    if (link) {
       this.mode = 'relay'
     } else {
-      this.args.seed(left)
+      if (left.map(META).get('kind') === undefined) this.args.seed(left)
       link = linkInPage(left, right)
       this.mode = room ? 'fallback' : 'page'
     }
