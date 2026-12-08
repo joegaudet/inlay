@@ -24,6 +24,13 @@ bus (Lumberyard ADR-0007).
 - **Where.** The relay is the private workspace app `relay/` (`inlay-relay`). It is not a
   package, and it is not published. It is one Vercel Function, `relay/api/index.ts`, which
   exports the Node HTTP server of `createRelay`. `relay/vercel.json` has the routes and the cron.
+- **Plan and duration.** The Vercel team is on the Hobby plan. The function runs for 300 s or
+  less (`maxDuration` 300, the Hobby limit). The daily cron is in the Hobby limits.
+- **Reconnect.** A WebSocket closes when its function stops at 300 s. The Dovetail client then
+  connects again by itself (`Connection` of `@dovetail-ts/core` 2.0: a dropped connection goes
+  to `Reconnecting`, then connects after a backoff, and joins its rooms again). At each join,
+  `DocSession` sends sync step 1 and its stored updates. So the two documents get each change
+  that they did not get while the socket was closed.
 - **Bus and storage.** The instances share Postgres: `PostgresDocPersistence` keeps the updates,
   and `PostgresServerBus` on the channel `inlay_relay` carries the live changes. LISTEN needs a
   direct connection (`DATABASE_LISTEN_URL`), because a pooler in transaction mode drops it.
