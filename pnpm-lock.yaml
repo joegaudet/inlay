@@ -270,6 +270,9 @@ importers:
       '@dovetail-ts/crdt-yjs':
         specifier: ^1.1.2
         version: 1.1.2
+      '@inlay-ts/formwright':
+        specifier: workspace:*
+        version: link:../formwright
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -348,6 +351,10 @@ importers:
         version: 6.0.3
 
   packages/formwright:
+    dependencies:
+      '@inlay-ts/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       tsup:
         specifier: ^8.5.1

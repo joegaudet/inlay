@@ -1,7 +1,33 @@
 # @inlay-ts/formwright
 
-Co-edited Formwright form answers on Inlay.
+Co-edited form answers for Formwright (`@ember-formwright/ember`), on Inlay (FR-9 of the PRD).
+Each field is its own key of the map `answers`, so two people who edit two fields at the same
+time keep both values.
 
-This package is private. Work item I10 of [the plan](../../docs/plan.md) adds its code, and then it becomes public.
+```ts
+import { set } from '@ember/object'
+import { focusField, formAnswers } from '@inlay-ts/formwright'
+
+const form = formAnswers(handle.map('answers'), { write: set })
+```
+
+```hbs
+<Form @model={{form.answers}} @adapter={{form.adapter}} as |f|>
+  <f.Field @for='title' @label='Title' />
+</Form>
+```
+
+- `answers` is a plain object whose keys are field ids. Give it to `@model`.
+- `adapter` is a Formwright `ModelAdapter`. Give it to `@adapter`. Each local write goes to its
+  key of the map. A value that is not JSON throws a `TypeError`.
+- A remote change goes into `answers` with `write`. In Ember, give `set` of `@ember/object`, so
+  that the form renders the change.
+- `stop()` stops the copy of remote changes.
+- `focusField(awareness, 'title')` writes the field that the person edits to presence, and
+  `focusField(awareness, null)` removes it. `<PresenceRing @target='title'>` of `@inlay-ts/ember`
+  shows the name of each other person on that field.
+
+The binding types the adapter structurally, so the package has no runtime dependency on
+Formwright.
 
 MIT licence.
