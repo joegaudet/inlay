@@ -1,0 +1,157 @@
+// The room of a demo page (work item I14, ADR 0003): two panes, each with its own document. With
+// a room, each pane connects to the demo relay, so a person in a different browser can join. When
+// the relay cannot be reached, the two panes sync in the page.
+import { Connection, ConnectionState, DocSession } from '@dovetail-ts/core'
+import { MemoryDocStorage } from '@dovetail-ts/crdt'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { WebSocketTransport } from '@dovetail-ts/transport-ws'
+import { pipe, pipeAwareness, sync } from '@inlay-ts/conformance'
+import { META } from '@inlay-ts/core'
+
+/** The demo relay. The query parameter `relay` gives a different one, for example a local relay. */
+export const RELAY_URL = 'wss://inlay-relay.ember-workbench.dev'
+
+/** The time in ms to wait for the relay before the panes sync in the page. */
+export const RELAY_TIMEOUT_MS = 5000
+
+export type EngineName = 'yjs' | 'loro'
+export const ENGINES: readonly EngineName[] = ['yjs', 'loro']
+
+/** Makes an empty document of the engine. Loro loads its WebAssembly on demand. */
+export async function createHandle(engine: EngineName): Promise<DocHandle> {
+  if (engine === 'loro') return (await import('@dovetail-ts/crdt-loro')).loroEngine().create()
+  return yjsEngine().create()
+}
+
+/** The relay of the page: `?relay=` or `RELAY_URL`. */
+export function relayUrl(search: string): string {
+  return new URLSearchParams(search).get('relay') || RELAY_URL
+}
+
+/** The room and the engine in the hash of the page (`#room=<id>&engine=loro`). */
+export function readHash(hash: string): { room: string | null; engine: EngineName | null } {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  const room = params.get('room')
+  const engine = params.get('engine')
+  return {
+    room: room && /^[a-z0-9-]{8,64}$/.test(room) ? room : null,
+    engine: ENGINES.find(name => name === engine) ?? null,
+  }
+}
+
+/** The hash of a room and an engine. A page without a room keeps only the engine. */
+export function writeHash(room: string | null, engine: EngineName): string {
+  return room ? `#room=${room}&engine=${engine}` : `#engine=${engine}`
+}
+
+/** A new random room id. */
+export function newRoomId(): string {
+  return crypto.randomUUID()
+}
+
+/** The room name on the relay. */
+export function roomName(id: string): string {
+  return `inlay-demo:${id}`
+}
+
+/** A link between the two panes. `stop` ends it. */
+export interface PaneLink {
+  stop(): void
+}
+
+/** Syncs the two panes in the page, as a room does. */
+export function linkInPage(left: DocHandle, right: DocHandle): PaneLink {
+  sync(left, right)
+  const stops = [pipe(left, right), pipeAwareness(left.awareness, right.awareness)]
+  return { stop: () => stops.forEach(stop => stop()) }
+}
+
+/** Resolves when the document has a kind, for example after the relay sent it. */
+export function whenKind(handle: DocHandle, timeout = RELAY_TIMEOUT_MS): Promise<boolean> {
+  const hasKind = () => handle.map(META).get('kind') !== undefined
+  if (hasKind()) return Promise.resolve(true)
+  return new Promise(resolve => {
+    const timer = setTimeout(() => done(false), timeout)
+    const off = handle.onUpdate(() => {
+      if (hasKind()) done(true)
+    })
+    function done(value: boolean) {
+      clearTimeout(timer)
+      off()
+      resolve(value)
+    }
+  })
+}
+
+/** Resolves true at the first open, and false when the first attempt fails or takes too long. */
+function opened(connection: Connection): Promise<boolean> {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => done(false), RELAY_TIMEOUT_MS)
+    const off = connection.onStateChange(state => {
+      if (state === ConnectionState.Open) done(true)
+      else if (state === ConnectionState.Reconnecting || state === ConnectionState.Closed) {
+        done(false)
+      }
+    })
+    function done(value: boolean) {
+      clearTimeout(timer)
+      off()
+      resolve(value)
+    }
+  })
+}
+
+/** Resolves true when the session has the state of the room. */
+function synced(session: DocSession): Promise<boolean> {
+  if (session.synced) return Promise.resolve(true)
+  return new Promise(resolve => {
+    const timer = setTimeout(() => done(false), RELAY_TIMEOUT_MS)
+    const off = session.onSyncChange(value => {
+      if (value) done(true)
+    })
+    function done(value: boolean) {
+      clearTimeout(timer)
+      off()
+      resolve(value)
+    }
+  })
+}
+
+/** Connects one pane to the room of the relay. */
+function connect(url: string, room: string, doc: string, handle: DocHandle) {
+  const connection = new Connection({
+    transport: () => new WebSocketTransport({ url: `${url}/ws` }),
+  })
+  const session = new DocSession({ connection, room, doc, handle, storage: new MemoryDocStorage() })
+  const isOpen = opened(connection)
+  const isSynced = synced(session)
+  void session.start()
+  connection.connect()
+  return {
+    ready: isOpen.then(open => open && isSynced),
+    stop: () => {
+      void session.destroy()
+      connection.close()
+    },
+  }
+}
+
+/**
+ * Connects both panes to the document `doc` of the room `room` on the relay `url`. Resolves null
+ * when the relay cannot be reached: it then stops both connections.
+ */
+export async function connectRoom(
+  url: string,
+  room: string,
+  doc: string,
+  left: DocHandle,
+  right: DocHandle,
+): Promise<PaneLink | null> {
+  const panes = [connect(url, room, doc, left), connect(url, room, doc, right)]
+  const stop = () => panes.forEach(pane => pane.stop())
+  const ready = await Promise.all(panes.map(pane => pane.ready))
+  if (ready.every(Boolean)) return { stop }
+  stop()
+  return null
+}

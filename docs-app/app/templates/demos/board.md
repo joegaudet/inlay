@@ -1,0 +1,10 @@
+# Board demo
+
+Two boards on one board document. Move a card on one board: it moves on the other board.
+
+Click **Start a room** to open the room on the demo relay. Then send the room link to a second
+person. When the relay cannot be reached, the two panes sync in this page, and the note says so.
+
+## Try it
+
+<BoardDemo />

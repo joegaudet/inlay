@@ -1,6 +1,6 @@
 import Component from '@glimmer/component'
 import { cached, tracked } from '@glimmer/tracking'
-import { registerDestructor } from '@ember/destroyable'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
 import type Owner from '@ember/owner'
@@ -54,10 +54,12 @@ export default class Slides extends Component<SlidesSignature> {
   constructor(owner: Owner, args: SlidesSignature['Args']) {
     super(owner, args)
     this.machine = args.follow ?? new FollowMachine()
-    // Write the slide at once, so a person can follow a presenter who did not click yet. This
-    // runs before the listener below, so it does not change the state of this render.
-    const first = args.slides.children(null)[0]
-    if (first) this.#write(first.id)
+    // Write the slide soon, so a person can follow a presenter who did not click yet. The write
+    // waits for a microtask: a deck that sees this awareness can already be in this render.
+    void Promise.resolve().then(() => {
+      const first = args.slides.children(null)[0]
+      if (first && !this.#written && !isDestroying(this)) this.#write(first.id)
+    })
     // Only the handlers below send events to the statechart, and each one changes `changes`.
     const stops = [args.slides.onChange(() => this.changes++)]
     if (args.awareness) stops.push(args.awareness.onChange(() => this.#remote()))

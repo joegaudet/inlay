@@ -1,0 +1,53 @@
+/* The layout of the demo pages: the controls, the note, and the two panes side by side. */
+.demo-room {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.demo-room-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.demo-room-link,
+.demo-room-engine {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.demo-room-link input {
+  min-width: 18rem;
+}
+
+.demo-room-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+
+.demo-pane-board,
+.demo-pane-whiteboard {
+  height: 280px;
+}
+
+.demo-pane-map {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.demo-pane-tools {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.demo-pane-canvas {
+  height: 320px;
+}
+
+.demo-pane-name {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}

@@ -1,0 +1,207 @@
+// The shell of each demo page (work item I14): "Start a room", the link of the room, the engine
+// and a note. It makes the two documents of the two panes and links them: through the demo relay
+// when the page has a room, or in the page. Its block renders each pane of the kind.
+import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
+import { isDestroying, registerDestructor } from '@ember/destroyable'
+import { on } from '@ember/modifier'
+import type Owner from '@ember/owner'
+import { service } from '@ember/service'
+import { Alert, Button, Input, Label, NativeSelect } from '@ember-joinery/ember'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { META } from '@inlay-ts/core'
+import type { Kind } from '@inlay-ts/core'
+import {
+  ENGINES,
+  connectRoom,
+  createHandle,
+  linkInPage,
+  newRoomId,
+  readHash,
+  relayUrl,
+  roomName,
+  whenKind,
+  writeHash,
+} from '../../demos/room.ts'
+import type { EngineName, PaneLink } from '../../demos/room.ts'
+import type DemoLocationService from '../../services/demo-location.ts'
+import '@ember-joinery/ember/tokens.css'
+import '@ember-joinery/ember/themes/zinc.css'
+import '@ember-joinery/ember/joinery.css'
+import './demo.css'
+
+type Mode = 'page' | 'connecting' | 'relay' | 'fallback'
+
+const NOTES: Record<Mode, string> = {
+  page: 'The two panes sync in this page. Start a room to open it in a second browser.',
+  connecting: 'Connecting to the demo relay…',
+  relay: 'The room is on the demo relay. Send the link to a second person.',
+  fallback: 'The demo relay cannot be reached. The two panes sync in this page only.',
+}
+
+/** The people of the two panes. In a room, the relay gives each connection its own user id. */
+const PEOPLE = [
+  { id: 'ana', name: 'Ana', color: '#1d4ed8' },
+  { id: 'ben', name: 'Ben', color: '#b91c1c' },
+]
+
+export interface DemoRoomSignature {
+  Args: {
+    /** The kind of the document. */
+    kind: Kind
+    /** Writes the sample document. The room calls it once, on an empty document. */
+    seed: (handle: DocHandle) => void
+    /** The engines that the kind can use. The first one is the default. */
+    engines?: readonly EngineName[]
+  }
+  /** The block renders one pane: the document of the pane, and the name of its person. */
+  Blocks: { default: [handle: DocHandle, name: string] }
+}
+
+export default class DemoRoom extends Component<DemoRoomSignature> {
+  @service('demo-location') declare location: DemoLocationService
+
+  @tracked mode: Mode = 'connecting'
+  @tracked room: string | null = null
+  @tracked engine: EngineName = 'yjs'
+  @tracked panes: { left: DocHandle; right: DocHandle } | null = null
+  @tracked copied = false
+  #link: PaneLink | null = null
+  #load = 0
+
+  constructor(owner: Owner, args: DemoRoomSignature['Args']) {
+    super(owner, args)
+    void this.#open()
+    const stop = this.location.onHashChange(() => void this.#open())
+    registerDestructor(this, () => {
+      stop()
+      this.#link?.stop()
+    })
+  }
+
+  get engines(): readonly EngineName[] {
+    return this.args.engines ?? ENGINES
+  }
+
+  get note(): string {
+    return NOTES[this.mode]
+  }
+
+  get link(): string {
+    if (!this.room) return ''
+    return this.location.href.replace(/#.*$/, '') + writeHash(this.room, this.engine)
+  }
+
+  start = () => {
+    this.location.setHash(writeHash(newRoomId(), this.engine))
+  }
+
+  chooseEngine = (engine: string) => {
+    const chosen = this.engines.find(name => name === engine)
+    if (chosen) this.location.setHash(writeHash(this.room, chosen))
+  }
+
+  copy = async () => {
+    try {
+      await navigator.clipboard.writeText(this.link)
+      this.copied = true
+    } catch {
+      // The browser refused the clipboard. The link stays in the field, to copy by hand.
+      this.copied = false
+    }
+  }
+
+  async #open(): Promise<void> {
+    const load = ++this.#load
+    this.#link?.stop()
+    this.#link = null
+    this.panes = null
+    this.copied = false
+    const { room, engine } = readHash(this.location.hash)
+    this.room = room
+    this.engine = engine && this.engines.includes(engine) ? engine : (this.engines[0] ?? 'yjs')
+    this.mode = room ? 'connecting' : 'page'
+    const left = await createHandle(this.engine)
+    const right = await createHandle(this.engine)
+    PEOPLE.forEach((user, index) =>
+      [left, right][index]?.awareness.setLocalStateField('user', user),
+    )
+    const stale = () => load !== this.#load || isDestroying(this)
+    if (stale()) return
+
+    let link = room
+      ? await connectRoom(
+          relayUrl(this.location.search),
+          roomName(room),
+          `${this.args.kind}-${this.engine}`,
+          left,
+          right,
+        )
+      : null
+    if (stale()) return link?.stop()
+    if (link) {
+      // The first person in the room writes the sample. A second person gets it from the relay.
+      if (left.map(META).get('kind') === undefined) this.args.seed(left)
+      await whenKind(right)
+      if (stale()) return link.stop()
+      this.mode = 'relay'
+    } else {
+      this.args.seed(left)
+      link = linkInPage(left, right)
+      this.mode = room ? 'fallback' : 'page'
+    }
+    this.#link = link
+    this.panes = { left, right }
+  }
+
+  <template>
+    <section class='demo-room' aria-label='Demo room' data-mode={{this.mode}}>
+      <div class='demo-room-controls'>
+        <Button {{on 'click' this.start}}>Start a room</Button>
+        {{#if this.room}}
+          <div class='demo-room-link'>
+            <Label for='demo-room-link'>Room link</Label>
+            <Input id='demo-room-link' readonly @value={{this.link}} />
+            <Button @variant='outline' {{on 'click' this.copy}}>
+              {{if this.copied 'Copied' 'Copy link'}}
+            </Button>
+          </div>
+        {{/if}}
+        {{#if (isMany this.engines)}}
+          <div class='demo-room-engine'>
+            <Label for='demo-room-engine'>Engine</Label>
+            <NativeSelect
+              id='demo-room-engine'
+              @value={{this.engine}}
+              @onValueChange={{this.chooseEngine}}
+              as |s|
+            >
+              {{#each this.engines as |name|}}
+                <s.Option @value={{name}}>{{name}}</s.Option>
+              {{/each}}
+            </NativeSelect>
+          </div>
+        {{/if}}
+      </div>
+      <Alert role='status' data-test-demo-note as |a|>
+        <a.Description>{{this.note}}</a.Description>
+      </Alert>
+      {{#if this.panes}}
+        <div class='demo-room-panes' data-test-demo-panes>
+          <div role='group' aria-label='Pane of Ana'>
+            <h3 id='demo-pane-Ana' class='demo-pane-name'>Ana</h3>
+            {{yield this.panes.left 'Ana'}}
+          </div>
+          <div role='group' aria-label='Pane of Ben'>
+            <h3 id='demo-pane-Ben' class='demo-pane-name'>Ben</h3>
+            {{yield this.panes.right 'Ben'}}
+          </div>
+        </div>
+      {{/if}}
+    </section>
+  </template>
+}
+
+function isMany(list: readonly unknown[]): boolean {
+  return list.length > 1
+}
