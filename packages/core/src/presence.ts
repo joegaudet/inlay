@@ -1,0 +1,94 @@
+// Selection and view presence (FR-11, FR-14). Each client writes its selection and its view to
+// the awareness fields `selection` and `view`. Remote states are not trusted, so each read checks
+// them, and a color that is not a hex color is gray.
+import type { JsonObject, JsonValue } from './map'
+
+/** The parts of a Dovetail `DocAwareness` that presence uses. */
+export interface PresenceAwareness {
+  readonly clientId: string
+  setLocalStateField(field: string, value: JsonValue): void
+  getStates(): Map<string, JsonObject>
+  onChange(listener: (change: unknown) => void): () => void
+}
+
+/** What a person selects: records of a kind, or one field (for example of a form). */
+export type Selection = { kind: string; ids: string[] } | { field: string }
+
+/** The user of a client, as the Dovetail presence writes it. */
+export interface PeerUser {
+  id: string
+  name: string
+  /** A hex color. */
+  color: string
+}
+
+/** The value of one presence field of one remote client. */
+export interface Peer<T> {
+  clientId: string
+  user: PeerUser
+  value: T
+}
+
+/** The color of a person whose color is not a hex color. */
+export const FALLBACK_COLOR = '#6b7280'
+
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+const isObject = (value: JsonValue | undefined): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function readUser(value: JsonValue | undefined): PeerUser | undefined {
+  if (!isObject(value)) return undefined
+  const { id, name, color } = value
+  if (typeof id !== 'string' || typeof name !== 'string') return undefined
+  return { id, name, color: typeof color === 'string' && HEX.test(color) ? color : FALLBACK_COLOR }
+}
+
+function readSelection(value: JsonValue | undefined): Selection | undefined {
+  if (!isObject(value)) return undefined
+  const { kind, ids, field } = value
+  if (typeof field === 'string') return { field }
+  if (typeof kind === 'string' && Array.isArray(ids) && ids.every(id => typeof id === 'string')) {
+    return { kind, ids: ids as string[] }
+  }
+  return undefined
+}
+
+/** The field `field` of each remote client that has a valid user and a valid value. */
+function remote<T>(
+  awareness: PresenceAwareness,
+  field: string,
+  read: (value: JsonValue | undefined) => T | undefined,
+): Peer<T>[] {
+  const peers: Peer<T>[] = []
+  for (const [clientId, state] of awareness.getStates()) {
+    if (clientId === awareness.clientId) continue
+    const user = readUser(state['user'])
+    const value = read(state[field])
+    if (user && value !== undefined) peers.push({ clientId, user, value })
+  }
+  return peers
+}
+
+/** Writes the local selection. null removes it. */
+export function setSelection(awareness: PresenceAwareness, selection: Selection | null): void {
+  awareness.setLocalStateField('selection', selection === null ? null : { ...selection })
+}
+
+/** The selection of each remote client. */
+export function selections(awareness: PresenceAwareness): Peer<Selection>[] {
+  return remote(awareness, 'selection', readSelection)
+}
+
+/**
+ * Writes the local view: the canvas viewport, the map camera or the slide id. null removes it.
+ * The kind limits the writes to 10 each second (FR-11).
+ */
+export function setView(awareness: PresenceAwareness, view: JsonValue | null): void {
+  awareness.setLocalStateField('view', view)
+}
+
+/** The view of each remote client. The kind checks the value. */
+export function views(awareness: PresenceAwareness): Peer<JsonValue>[] {
+  return remote(awareness, 'view', value => (value === null ? undefined : value))
+}
