@@ -55,11 +55,17 @@ export function kindsSuite(engine: () => DocEngine): void {
 
     it('refuse a kind that needs a capability that the engine does not have (FR-1)', () => {
       const handle = make()
-      // Dovetail 1.x has no `code` capability on any engine (it comes in Dovetail 2.0, D4).
+      // Dovetail 2.0 gives `code` to Yjs only. Loro and Automerge refuse it.
+      expect(handle.engine.capabilities.code).toBe(handle.engine.name === 'yjs')
       const error = catchError(() => createDoc(handle, 'code'))
-      expect(error).toBeInstanceOf(CapabilityError)
-      expect(error).toMatchObject({ engine: handle.engine.name, capability: 'code' })
-      expect(handle.map(META).get('kind')).toBeUndefined()
+      if (handle.engine.capabilities.code) {
+        expect(error).toBeUndefined()
+        expect(handle.map(META).get('kind')).toBe('code')
+      } else {
+        expect(error).toBeInstanceOf(CapabilityError)
+        expect(error).toMatchObject({ engine: handle.engine.name, capability: 'code' })
+        expect(handle.map(META).get('kind')).toBeUndefined()
+      }
       const slides = catchError(() => createDoc(make(), 'slides'))
       if (handle.engine.capabilities.tiptap) expect(slides).toBeUndefined()
       else expect(slides).toMatchObject({ engine: handle.engine.name, capability: 'tiptap' })

@@ -259,17 +259,17 @@ importers:
         version: link:../core
     devDependencies:
       '@dovetail-ts/crdt':
-        specifier: ^1.1.2
-        version: 1.1.2
+        specifier: ^2.0.0
+        version: 2.0.0
       '@dovetail-ts/crdt-automerge':
-        specifier: ^1.1.2
-        version: 1.1.2
+        specifier: ^2.0.0
+        version: 2.0.0
       '@dovetail-ts/crdt-loro':
-        specifier: ^1.1.2
-        version: 1.1.2
+        specifier: ^2.0.0
+        version: 2.0.0
       '@dovetail-ts/crdt-yjs':
-        specifier: ^1.1.2
-        version: 1.1.2
+        specifier: ^2.0.0
+        version: 2.0.0
       '@inlay-ts/formwright':
         specifier: workspace:*
         version: link:../formwright
@@ -1321,20 +1321,20 @@ packages:
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
 
-  '@dovetail-ts/crdt-automerge@1.1.2':
-    resolution: {integrity: sha512-JImOQ3ZUMp5uRKcCCu543D2/pQSM+3H8iUIhAP6icRW2pLI07ija/uZCWXlBF/CyW9wIENsjC7J2gsxr1+ZQVw==}
+  '@dovetail-ts/crdt-automerge@2.0.0':
+    resolution: {integrity: sha512-CnwHakOXdaxawFpMcukwPNeSeeFXBbWtUeJ5qLpHEKWp/39Fg1IQRON4k59JkAG5PeEn5p4AzkEkq0wma7Ec1w==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt-loro@1.1.2':
-    resolution: {integrity: sha512-NlCu0xh7xM4yuZ/j/Y2XGuuFKb9GUNjKT6vwr5YLvWNJOgvJ8Ibs+IWehM6r/Ben4jUPhKC3vWO2wKEQn4Cwhw==}
+  '@dovetail-ts/crdt-loro@2.0.0':
+    resolution: {integrity: sha512-F8DXwOMsAkgq1LKj21KxJTbMyo/cGHh3UQPwjFj3lStRwgDfvBsYOKSCkC1UQFjdLDiElRcNydLJ+zSS2fHmWQ==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt-yjs@1.1.2':
-    resolution: {integrity: sha512-duoHQnNGCGfc8dfGI7nW411B4ngLzpCrq7ZX9o5YWlQxvZEmIvefQzKkFEn9xybUHz1djn/HS4zNesq+62+xuQ==}
+  '@dovetail-ts/crdt-yjs@2.0.0':
+    resolution: {integrity: sha512-eRU0IlhdCD7q9iNPWvU+zLu9HuqTBpXw5luxobYVejBgQbRfJHop8t1HeS7l0vL7Knhm9/a5h7l5NKPC6dXtew==}
     engines: {node: '>=22.12.0'}
 
-  '@dovetail-ts/crdt@1.1.2':
-    resolution: {integrity: sha512-lbpVNghtHTIT1w70VMp1bSSzpMay/TleJnAfJuYF5WHn2rQisE5mAK5wpLylpzcKQmRODDozQb759WLTUsvCag==}
+  '@dovetail-ts/crdt@2.0.0':
+    resolution: {integrity: sha512-9iz04wFu/s8MJQIU396rFkjisGsQXMCsuaxBjq+hj0wbx9AiKb+lWWvxFbZV/WnpGRGsPdjqQbCVjjXFeChsmg==}
     engines: {node: '>=22.12.0'}
 
   '@ember-data/rfc395-data@0.0.4':
@@ -8278,23 +8278,23 @@ snapshots:
 
   '@csstools/css-tokenizer@3.0.4': {}
 
-  '@dovetail-ts/crdt-automerge@1.1.2':
+  '@dovetail-ts/crdt-automerge@2.0.0':
     dependencies:
       '@automerge/automerge': 3.5.0
-      '@dovetail-ts/crdt': 1.1.2
+      '@dovetail-ts/crdt': 2.0.0
 
-  '@dovetail-ts/crdt-loro@1.1.2':
+  '@dovetail-ts/crdt-loro@2.0.0':
     dependencies:
-      '@dovetail-ts/crdt': 1.1.2
+      '@dovetail-ts/crdt': 2.0.0
       loro-crdt: 1.20.0
 
-  '@dovetail-ts/crdt-yjs@1.1.2':
+  '@dovetail-ts/crdt-yjs@2.0.0':
     dependencies:
-      '@dovetail-ts/crdt': 1.1.2
+      '@dovetail-ts/crdt': 2.0.0
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
 
-  '@dovetail-ts/crdt@1.1.2': {}
+  '@dovetail-ts/crdt@2.0.0': {}
 
   '@ember-data/rfc395-data@0.0.4': {}
 

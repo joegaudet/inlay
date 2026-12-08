@@ -48,4 +48,5 @@ comes with `DocHandle.text` in Dovetail 2.0 (work item D4).
 
 - An app that catches the Dovetail `CapabilityError` with `instanceof` does not catch the Inlay
   one. The guide says to check `error.name`.
-- When Dovetail 2.0 adds `code`, `createDoc(handle, 'code')` works on Yjs with no change here.
+- Dovetail 2.0 added `code` (Yjs only). Since 2026-12-08 Inlay uses the 2.0 engines, and
+  `createDoc(handle, 'code')` works on Yjs with no change here. Loro and Automerge refuse it.
