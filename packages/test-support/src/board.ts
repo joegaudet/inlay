@@ -1,4 +1,4 @@
-import { Harness, role } from '@harnessed-ts/core'
+import { Harness, role, text } from '@harnessed-ts/core'
 import { InlayHarness } from './inlay-harness'
 
 /**
@@ -10,5 +10,13 @@ export class BoardLaneHarness extends InlayHarness {
   /** The text of each card of the lane, in order. */
   async cards(): Promise<string[]> {
     return (await this.elementBy(role('option')).texts()).map(card => card.trim())
+  }
+
+  /**
+   * Waits until the card with `title` shows. The lane renders its cards after it measures its
+   * height, and the Ember test waiters do not wait for that measure.
+   */
+  async waitForCard(title: string, timeout?: number): Promise<void> {
+    await this.elementBy(text(title)).waitFor('visible', { timeout })
   }
 }

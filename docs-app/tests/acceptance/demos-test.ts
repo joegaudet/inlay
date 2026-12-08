@@ -62,6 +62,7 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
   },
   board: async () => {
     const lane = BoardLaneHarness.at(ember(), role('listbox', { name: 'Doing' }), BEN)
+    await lane.waitForCard('Build the relay')
     await lane.cards.should.deep.equal(['Build the relay'])
   },
   form: async () => {
