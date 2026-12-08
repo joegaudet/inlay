@@ -1,5 +1,6 @@
 // @inlay-ts/conformance: the sync helpers of the record convergence suite. They use only the
 // public sync methods of a Dovetail `DocHandle`, so they work on each engine.
+import type { JsonObject } from '@inlay-ts/core'
 
 /** The origin of the updates that `pipe` and `sync` apply. */
 export const REMOTE = 'remote'
@@ -33,5 +34,33 @@ export function sync(a: SyncHandle, b: SyncHandle): void {
     [b, a],
   ] as const) {
     to.applyUpdate(from.encodeUpdate(to.encodeStateVector()), REMOTE)
+  }
+}
+
+/** The parts of a Dovetail `DocAwareness` that `pipeAwareness` uses. */
+export interface PipeAwareness {
+  readonly clientId: string
+  getLocalState(): JsonObject | null
+  applyRemoteState(clientId: string, state: JsonObject | null): void
+  onChange(listener: (change: { local: boolean }) => void): () => void
+}
+
+/**
+ * Sends the local state of each awareness to the other, now and at each local change, as a room
+ * does. Returns a function that stops it and removes each state from the other awareness.
+ */
+export function pipeAwareness(a: PipeAwareness, b: PipeAwareness): () => void {
+  const send = (from: PipeAwareness, to: PipeAwareness) =>
+    to.applyRemoteState(from.clientId, from.getLocalState())
+  send(a, b)
+  send(b, a)
+  const stops = [
+    a.onChange(change => change.local && send(a, b)),
+    b.onChange(change => change.local && send(b, a)),
+  ]
+  return () => {
+    stops.forEach(stop => stop())
+    b.applyRemoteState(a.clientId, null)
+    a.applyRemoteState(b.clientId, null)
   }
 }
