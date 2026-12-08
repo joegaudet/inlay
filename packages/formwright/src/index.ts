@@ -24,6 +24,11 @@ export interface FormAnswersOptions {
    * change renders again. The default is a plain assignment.
    */
   write?: (answers: Answers, key: string, value: unknown) => void
+  /**
+   * Reads one value of the object. In Ember, give `get` of `@ember/object`, so that the form
+   * tracks the read and renders a remote change. The default is a plain read.
+   */
+  read?: (answers: Answers, key: string) => unknown
 }
 
 export interface FormAnswers {
@@ -49,7 +54,11 @@ function isJson(value: unknown): value is JsonValue {
  * remote change goes into `answers` with `write`. A value that is not JSON throws a `TypeError`.
  */
 export function formAnswers(map: RecordMap, options: FormAnswersOptions = {}): FormAnswers {
-  const { origin, write = (answers, key, value) => (answers[key] = value) } = options
+  const {
+    origin,
+    write = (answers, key, value) => (answers[key] = value),
+    read = (answers, key) => answers[key],
+  } = options
   const answers: Answers = Object.fromEntries(map.entries())
   // Forms are flat in 0.1: one key of the map for each field, and no nested form.
   const flat = (model: Answers, path: string) => {
@@ -63,7 +72,7 @@ export function formAnswers(map: RecordMap, options: FormAnswersOptions = {}): F
   const adapter: AnswersAdapter = {
     get(model, path) {
       flat(model, path)
-      return model[path]
+      return read(model, path)
     },
     // The document is the source of truth. A remote edit makes the form dirty, so a rollback to
     // the old values would revert the edits of each peer. Reset clears only the local state of

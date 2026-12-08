@@ -26,17 +26,26 @@ export interface WhiteboardEdge {
   data?: JsonObject
 }
 
-/** Spline state in an element. The binding ignores it. */
-interface SplineState {
+/** Spline state in an element. The document does not keep it. */
+export interface SplineState {
   selected?: boolean
   dragging?: boolean
-  measured?: unknown
+  measured?: { width?: number; height?: number }
 }
+
+/** The data of an element as Spline gives it. The binding writes it only when it is JSON. */
+export type SplineData = Record<string, unknown>
+
+/** A node as Spline gives it in a change. */
+export type SplineNode = Omit<WhiteboardNode, 'data'> & { data: SplineData }
+
+/** An edge as Spline gives it in a change. */
+export type SplineEdge = Omit<WhiteboardEdge, 'data'> & { data?: SplineData }
 
 /** The Spline `NodeChange` and `EdgeChange` that the binding reads. Spline may send more fields. */
 export type NodeChange =
-  | { type: 'add' | 'replace'; id: string; item: WhiteboardNode & SplineState }
-  | { type: 'update'; id: string; item: Partial<WhiteboardNode> }
+  | { type: 'add' | 'replace'; id: string; item: SplineNode & SplineState }
+  | { type: 'update'; id: string; item: Partial<SplineNode> }
   | { type: 'remove'; id: string }
   | { type: 'select'; id: string; selected: boolean }
   | { type: 'position'; id: string; position?: { x: number; y: number }; dragging?: boolean }
@@ -47,14 +56,23 @@ export type NodeChange =
       resizing?: boolean
       setAttributes?: boolean | 'width' | 'height'
     }
-  | { type: 'data'; id: string; data: JsonObject; replace?: boolean }
+  | { type: 'data'; id: string; data: SplineData; replace?: boolean }
 
 export type EdgeChange =
-  | { type: 'add' | 'replace'; id: string; item: WhiteboardEdge & SplineState }
-  | { type: 'update'; id: string; item: Partial<WhiteboardEdge> }
+  | { type: 'add' | 'replace'; id: string; item: SplineEdge & SplineState }
+  | { type: 'update'; id: string; item: Partial<SplineEdge> }
   | { type: 'remove'; id: string }
   | { type: 'select'; id: string; selected: boolean }
-  | { type: 'data'; id: string; data: JsonObject; replace?: boolean }
+  | { type: 'data'; id: string; data: SplineData; replace?: boolean }
+
+/** True when `value` is JSON: no function, no class instance, no `undefined` and no NaN. */
+function isJson(value: unknown): value is JsonValue {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return true
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every(isJson)
+  if (typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false
+  return Object.values(value).every(isJson)
+}
 
 /** The Spline changes of one remote change of the document. */
 export interface SplineChanges {
@@ -98,12 +116,17 @@ const FIELDS: Record<Element, readonly string[]> = {
   edge: ['type', 'source', 'target', 'sourceHandle', 'targetHandle', 'label', 'data'],
 }
 
-/** The fields of `item` that the document keeps. Spline state (`selected`, `measured`) stays out. */
-function pick(element: Element, item: object): JsonObject {
+/**
+ * The fields of `item` that the document keeps, or null when a field is not JSON. Spline state
+ * (`selected`, `measured`) stays out.
+ */
+function pick(element: Element, item: object): JsonObject | null {
   const out: JsonObject = {}
   for (const field of FIELDS[element]) {
     const value = (item as Record<string, unknown>)[field]
-    if (value !== undefined) out[field] = value as JsonValue
+    if (value === undefined) continue
+    if (!isJson(value)) return null
+    out[field] = value
   }
   return out
 }
@@ -207,13 +230,18 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
   const common = (element: Element, change: NodeChange | EdgeChange): boolean => {
     switch (change.type) {
       case 'add':
-      case 'replace':
-        if (board.get(change.id)) board.patch(change.id, pick(element, change.item), origin)
-        else board.put({ id: change.id, element, ...pick(element, change.item) }, {}, origin)
+      case 'replace': {
+        const fields = pick(element, change.item)
+        if (!fields) return true
+        if (board.get(change.id)) board.patch(change.id, fields, origin)
+        else board.put({ id: change.id, element, ...fields }, {}, origin)
         return true
-      case 'update':
-        patch(change.id, pick(element, change.item))
+      }
+      case 'update': {
+        const fields = pick(element, change.item)
+        if (fields) patch(change.id, fields)
         return true
+      }
       case 'remove':
         selected.delete(change.id)
         if (board.get(change.id)) board.remove(change.id, origin)
@@ -222,6 +250,7 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
         select(change.id, change.selected)
         return true
       case 'data': {
+        if (!isJson(change.data)) return true
         const current = board.get(change.id)?.['data']
         const base = !change.replace && current && typeof current === 'object' ? current : {}
         patch(change.id, { data: { ...(base as JsonObject), ...change.data } })
@@ -409,4 +438,81 @@ export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown):
     if (board.get(record.id)) fail(`the whiteboard already has the id "${record.id}"`)
   }
   for (const record of [...newNodes, ...newEdges]) board.put(record, {}, origin)
+}
+
+/** A node with its Spline state, as `@nodes` of `<Flow>` gets it. */
+export type FlowNode = SplineNode & SplineState
+/** An edge with its Spline state, as `@edges` of `<Flow>` gets it. */
+export type FlowEdge = SplineEdge & SplineState
+
+/** A copy of `item` with the change `change`, or null to remove it. */
+function changed<T extends FlowNode | FlowEdge>(
+  item: T,
+  change: NodeChange | EdgeChange,
+): T | null {
+  switch (change.type) {
+    case 'remove':
+      return null
+    case 'select':
+      return { ...item, selected: change.selected }
+    case 'data':
+      return { ...item, data: change.replace ? change.data : { ...item.data, ...change.data } }
+    case 'position':
+      return {
+        ...item,
+        ...(change.position ? { position: change.position } : {}),
+        ...(change.dragging === undefined ? {} : { dragging: change.dragging }),
+      }
+    case 'dimensions': {
+      if (!change.dimensions) return item
+      const { width, height } = change.dimensions
+      const attributes = change.setAttributes
+      return {
+        ...item,
+        measured: { width, height },
+        ...(attributes === true || attributes === 'width' ? { width } : {}),
+        ...(attributes === true || attributes === 'height' ? { height } : {}),
+      }
+    }
+    case 'update':
+      return { ...item, ...change.item }
+    default:
+      return item
+  }
+}
+
+/** The elements after `changes`. An element with no change keeps its object. */
+function apply<T extends FlowNode | FlowEdge, C extends NodeChange | EdgeChange>(
+  items: T[],
+  changes: readonly C[],
+  added: (change: C) => T | undefined,
+): T[] {
+  if (changes.length === 0) return items
+  const byId = new Map(items.map(item => [item.id, item] as const))
+  for (const change of changes) {
+    const item = added(change) ?? byId.get(change.id)
+    if (!item) continue
+    const next = changed(item, change)
+    if (next) byId.set(change.id, next)
+    else byId.delete(change.id)
+  }
+  return [...byId.values()]
+}
+
+/**
+ * Applies Spline node changes to `nodes`: the local changes of `@onNodesChange`, and the remote
+ * changes of `subscribe`. `<Flow>` is controlled, so the app keeps the nodes and applies each
+ * change. A node with no change keeps its object, and Spline renders only the changed nodes.
+ */
+export function applyNodeChanges(nodes: FlowNode[], changes: readonly NodeChange[]): FlowNode[] {
+  return apply(nodes, changes, change =>
+    change.type === 'add' || change.type === 'replace' ? change.item : undefined,
+  )
+}
+
+/** Applies Spline edge changes to `edges`, as `applyNodeChanges` does for the nodes. */
+export function applyEdgeChanges(edges: FlowEdge[], changes: readonly EdgeChange[]): FlowEdge[] {
+  return apply(edges, changes, change =>
+    change.type === 'add' || change.type === 'replace' ? change.item : undefined,
+  )
 }

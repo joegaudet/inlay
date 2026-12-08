@@ -5,10 +5,10 @@ Each field is its own key of the map `answers`, so two people who edit two field
 time keep both values.
 
 ```ts
-import { set } from '@ember/object'
+import { get, set } from '@ember/object'
 import { focusField, formAnswers } from '@inlay-ts/formwright'
 
-const form = formAnswers(handle.map('answers'), { write: set })
+const form = formAnswers(handle.map('answers'), { read: get, write: set })
 ```
 
 ```hbs
@@ -20,8 +20,8 @@ const form = formAnswers(handle.map('answers'), { write: set })
 - `answers` is a plain object whose keys are field ids. Give it to `@model`.
 - `adapter` is a Formwright `ModelAdapter`. Give it to `@adapter`. Each local write goes to its
   key of the map. A value that is not JSON throws a `TypeError`.
-- A remote change goes into `answers` with `write`. In Ember, give `set` of `@ember/object`, so
-  that the form renders the change.
+- A remote change goes into `answers` with `write`, and the adapter reads with `read`. In Ember,
+  give `get` and `set` of `@ember/object`, so that the form renders the change.
 - The answers are flat in 0.1: each field has its own key, with no `.` in the key. A nested
   form (`<f.Form @model={{form.answers.address}}>`) throws an error.
 - The document is the source of truth. The adapter has a `rollback` that writes nothing, so
