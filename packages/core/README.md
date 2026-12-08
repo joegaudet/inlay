@@ -21,6 +21,10 @@ items.children('a') // [{ id: 'b', title: 'Build', rank: 'V', parent: 'a' }]
 - A record with a deleted parent shows under the root. In a parent loop, the record with the
   smallest id shows under the root.
 
+`Poll` keeps a question, its options and one vote for each user, in the maps `poll:<id>` and
+`votes:<id>`. A poll is not a secure ballot: a client can write a vote with the id of a
+different user.
+
 `MemoryMap` and `MemoryAwareness` are a map and an awareness in memory, with no CRDT engine, for
 tests, stories and documents that only one client edits.
 
