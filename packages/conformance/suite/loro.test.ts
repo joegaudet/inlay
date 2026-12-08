@@ -2,6 +2,7 @@ import { describe } from 'vitest'
 import { LoroDocHandle, loroEngine } from '@dovetail-ts/crdt-loro'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { formSuite } from './form.ts'
+import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
@@ -12,6 +13,7 @@ describe('Loro', () => {
   kindsSuite(() => loroEngine())
   pollSuite(() => loroEngine())
   formSuite(() => loroEngine())
+  whiteboardSuite(() => loroEngine())
   // The Loro Tiptap binding keeps a field in the root map of its name.
   slidesSuite(
     () => loroEngine(),

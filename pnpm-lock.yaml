@@ -273,6 +273,9 @@ importers:
       '@inlay-ts/formwright':
         specifier: workspace:*
         version: link:../formwright
+      '@inlay-ts/spline':
+        specifier: workspace:*
+        version: link:../spline
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -377,6 +380,10 @@ importers:
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
 
   packages/spline:
+    dependencies:
+      '@inlay-ts/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       tsup:
         specifier: ^8.5.1

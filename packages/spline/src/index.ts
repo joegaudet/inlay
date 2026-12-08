@@ -1,2 +1,333 @@
-// @inlay-ts/spline. Work item I11 of docs/plan.md adds the code.
-export {}
+// @inlay-ts/spline: co-edited Spline whiteboards (FR-6). Each node and each edge is a record of
+// `records:whiteboard`, so changes of two different elements merge. The binding types the
+// Spline changes structurally, so it has no runtime dependency on Spline.
+import { setSelection } from '@inlay-ts/core'
+import type { DocRecord, JsonObject, JsonValue, PresenceAwareness, Records } from '@inlay-ts/core'
+
+/** A Spline node: the `NodeBase` fields that the document keeps. */
+export interface WhiteboardNode {
+  id: string
+  position: { x: number; y: number }
+  data: JsonObject
+  type?: string
+  width?: number
+  height?: number
+}
+
+/** A Spline edge: the `EdgeBase` fields that the document keeps. */
+export interface WhiteboardEdge {
+  id: string
+  source: string
+  target: string
+  type?: string
+  sourceHandle?: string | null
+  targetHandle?: string | null
+  label?: string
+  data?: JsonObject
+}
+
+/** Spline state in an element. The binding ignores it. */
+interface SplineState {
+  selected?: boolean
+  dragging?: boolean
+  measured?: unknown
+}
+
+/** The Spline `NodeChange` and `EdgeChange` that the binding reads. Spline may send more fields. */
+export type NodeChange =
+  | { type: 'add' | 'replace'; id: string; item: WhiteboardNode & SplineState }
+  | { type: 'update'; id: string; item: Partial<WhiteboardNode> }
+  | { type: 'remove'; id: string }
+  | { type: 'select'; id: string; selected: boolean }
+  | { type: 'position'; id: string; position?: { x: number; y: number }; dragging?: boolean }
+  | {
+      type: 'dimensions'
+      id: string
+      dimensions?: { width: number; height: number }
+      resizing?: boolean
+      setAttributes?: boolean | 'width' | 'height'
+    }
+  | { type: 'data'; id: string; data: JsonObject; replace?: boolean }
+
+export type EdgeChange =
+  | { type: 'add' | 'replace'; id: string; item: WhiteboardEdge & SplineState }
+  | { type: 'update'; id: string; item: Partial<WhiteboardEdge> }
+  | { type: 'remove'; id: string }
+  | { type: 'select'; id: string; selected: boolean }
+  | { type: 'data'; id: string; data: JsonObject; replace?: boolean }
+
+/** The Spline changes of one remote change of the document. */
+export interface SplineChanges {
+  nodes: Extract<NodeChange, { type: 'add' | 'replace' | 'remove' }>[]
+  edges: Extract<EdgeChange, { type: 'add' | 'replace' | 'remove' }>[]
+}
+
+export interface SplineSyncOptions {
+  /** The origin of each local write, for example the undo scope of the person. */
+  origin?: unknown
+  /** The awareness of the document. Selections go here, never to the document. */
+  awareness?: PresenceAwareness
+}
+
+export interface SplineSync {
+  readonly board: Records
+  /** The nodes, for `@nodes` of `<Flow>`. */
+  nodes(): WhiteboardNode[]
+  /** The edges, for `@edges` of `<Flow>`. */
+  edges(): WhiteboardEdge[]
+  /** Give to `@onNodesChange` of `<Flow>`. */
+  onNodesChange(changes: NodeChange[]): void
+  /** Give to `@onEdgesChange` of `<Flow>`. */
+  onEdgesChange(changes: EdgeChange[]): void
+  /** Calls `listener` with the Spline changes of each remote change. Returns a stop function. */
+  subscribe(listener: (changes: SplineChanges) => void): () => void
+  /** Stops all listeners of `subscribe`. */
+  stop(): void
+}
+
+type Element = 'node' | 'edge'
+const FIELDS: Record<Element, readonly string[]> = {
+  node: ['type', 'position', 'width', 'height', 'data'],
+  edge: ['type', 'source', 'target', 'sourceHandle', 'targetHandle', 'label', 'data'],
+}
+
+/** The fields of `item` that the document keeps. Spline state (`selected`, `measured`) stays out. */
+function pick(element: Element, item: object): JsonObject {
+  const out: JsonObject = {}
+  for (const field of FIELDS[element]) {
+    const value = (item as Record<string, unknown>)[field]
+    if (value !== undefined) out[field] = value as JsonValue
+  }
+  return out
+}
+
+/** The Spline element of a record: the record without `element`, `rank` and `parent`. */
+function elementOf(record: DocRecord): WhiteboardNode | WhiteboardEdge {
+  const { element: _element, rank: _rank, parent: _parent, ...item } = record
+  return item as unknown as WhiteboardNode | WhiteboardEdge
+}
+
+const isElement = (element: Element) => (record: DocRecord) => record['element'] === element
+
+/**
+ * Binds the whiteboard records `board` (`openDoc(handle, 'whiteboard')`) to a Spline `<Flow>`.
+ * Local changes write records, and a selection goes to presence only. A size change goes to the
+ * document only when the user resizes the node; Spline measures each node at each render.
+ */
+export function splineSync(board: Records, options: SplineSyncOptions = {}): SplineSync {
+  const { origin, awareness } = options
+  const selected = new Set<string>()
+  const listeners = new Set<(changes: SplineChanges) => void>()
+  const known = new Map<string, Element>()
+  for (const record of board.all()) known.set(record.id, record['element'] as Element)
+
+  const select = (id: string, on: boolean) => {
+    if (on) selected.add(id)
+    else selected.delete(id)
+    if (awareness) {
+      setSelection(awareness, selected.size ? { kind: 'whiteboard', ids: [...selected] } : null)
+    }
+  }
+
+  const patch = (id: string, fields: JsonObject) => {
+    if (board.get(id)) board.patch(id, fields, origin)
+  }
+
+  const common = (element: Element, change: NodeChange | EdgeChange): boolean => {
+    switch (change.type) {
+      case 'add':
+      case 'replace':
+        if (board.get(change.id)) board.patch(change.id, pick(element, change.item), origin)
+        else board.put({ id: change.id, element, ...pick(element, change.item) }, {}, origin)
+        return true
+      case 'update':
+        patch(change.id, pick(element, change.item))
+        return true
+      case 'remove':
+        selected.delete(change.id)
+        if (board.get(change.id)) board.remove(change.id, origin)
+        return true
+      case 'select':
+        select(change.id, change.selected)
+        return true
+      case 'data': {
+        const current = board.get(change.id)?.['data']
+        const base = !change.replace && current && typeof current === 'object' ? current : {}
+        patch(change.id, { data: { ...(base as JsonObject), ...change.data } })
+        return true
+      }
+      default:
+        return false
+    }
+  }
+
+  const stopBoard = board.onChange((ids, from) => {
+    const nodes: SplineChanges['nodes'] = []
+    const edges: SplineChanges['edges'] = []
+    for (const id of ids) {
+      const record = board.get(id)
+      const before = known.get(id)
+      if (record) known.set(id, record['element'] as Element)
+      else known.delete(id)
+      if (from === origin && origin !== undefined) continue
+      const element = (record?.['element'] as Element | undefined) ?? before
+      if (!element) continue
+      const out = (element === 'node' ? nodes : edges) as SplineChanges['nodes' | 'edges']
+      if (!record) out.push({ type: 'remove', id })
+      else out.push({ type: before ? 'replace' : 'add', id, item: elementOf(record) } as never)
+    }
+    if (nodes.length || edges.length) for (const listener of listeners) listener({ nodes, edges })
+  })
+
+  return {
+    board,
+    nodes: () => board.children(null).filter(isElement('node')).map(elementOf) as WhiteboardNode[],
+    edges: () => board.children(null).filter(isElement('edge')).map(elementOf) as WhiteboardEdge[],
+    onNodesChange(changes) {
+      for (const change of changes) {
+        if (common('node', change)) continue
+        if (change.type === 'position' && change.position) {
+          patch(change.id, { position: change.position })
+        } else if (
+          change.type === 'dimensions' &&
+          change.dimensions &&
+          (change.resizing || change.setAttributes)
+        ) {
+          patch(change.id, { width: change.dimensions.width, height: change.dimensions.height })
+        }
+      }
+    },
+    onEdgesChange(changes) {
+      for (const change of changes) common('edge', change)
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    stop() {
+      listeners.clear()
+      stopBoard()
+    },
+  }
+}
+
+// JSON Canvas 1.0 (https://jsoncanvas.org/spec/1.0/).
+
+export type CanvasSide = 'top' | 'right' | 'bottom' | 'left'
+
+/** A text node of JSON Canvas. Its text is the `label` of the data of the Spline node. */
+export interface CanvasNode {
+  id: string
+  type: 'text'
+  text: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface CanvasEdge {
+  id: string
+  fromNode: string
+  toNode: string
+  fromSide?: CanvasSide
+  toSide?: CanvasSide
+  label?: string
+}
+
+export interface JsonCanvas {
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
+}
+
+/** The size of a node with no size of its own. JSON Canvas needs a size. */
+const DEFAULT_SIZE = { width: 200, height: 60 }
+const SIDES: readonly string[] = ['top', 'right', 'bottom', 'left']
+const side = (handle: unknown) =>
+  typeof handle === 'string' && SIDES.includes(handle) ? (handle as CanvasSide) : undefined
+
+/**
+ * The whiteboard as JSON Canvas. Each node is a text node, with the `label` of its data as the
+ * text. A handle id that is a side (`top`, `right`, `bottom`, `left`) becomes the side of the edge.
+ */
+export function toJsonCanvas(board: Records): JsonCanvas {
+  const sync = splineSync(board)
+  const canvas: JsonCanvas = {
+    nodes: sync.nodes().map(node => ({
+      id: node.id,
+      type: 'text',
+      text: typeof node.data['label'] === 'string' ? node.data['label'] : '',
+      x: node.position.x,
+      y: node.position.y,
+      width: node.width ?? DEFAULT_SIZE.width,
+      height: node.height ?? DEFAULT_SIZE.height,
+    })),
+    edges: sync.edges().map(edge => {
+      const out: CanvasEdge = { id: edge.id, fromNode: edge.source, toNode: edge.target }
+      const from = side(edge.sourceHandle)
+      const to = side(edge.targetHandle)
+      if (from) out.fromSide = from
+      if (to) out.toSide = to
+      if (edge.label !== undefined) out.label = edge.label
+      return out
+    }),
+  }
+  sync.stop()
+  return canvas
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+const isString = (value: unknown) => typeof value === 'string'
+
+/**
+ * Adds the nodes and edges of a JSON Canvas file to the whiteboard. The file is not trusted: a
+ * file that is not JSON Canvas throws a `TypeError`, and nothing is written. A node of a type
+ * other than `text` keeps its place and size, with its `label` or `file` or `url` as its text.
+ */
+export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown): void {
+  const fail = (what: string): never => {
+    throw new TypeError(`The file is not JSON Canvas: ${what}.`)
+  }
+  if (!isObject(file)) fail('it is not an object')
+  const { nodes = [], edges = [] } = file as Record<string, unknown>
+  if (!Array.isArray(nodes) || !Array.isArray(edges)) fail('nodes and edges must be arrays')
+  const ids = new Set<string>()
+  const newNodes = (nodes as unknown[]).map((node, i) => {
+    if (!isObject(node) || !isString(node['id']) || !isString(node['type'])) fail(`node ${i}`)
+    const n = node as Record<string, unknown>
+    if (!['x', 'y', 'width', 'height'].every(key => isNumber(n[key]))) fail(`node ${i} size`)
+    ids.add(n['id'] as string)
+    const text = [n['text'], n['label'], n['file'], n['url']].find(isString) ?? ''
+    return {
+      id: n['id'] as string,
+      element: 'node',
+      position: { x: n['x'] as number, y: n['y'] as number },
+      width: n['width'] as number,
+      height: n['height'] as number,
+      data: { label: text as string },
+    }
+  })
+  const newEdges = (edges as unknown[]).map((edge, i) => {
+    if (!isObject(edge) || !isString(edge['id'])) fail(`edge ${i}`)
+    const e = edge as Record<string, unknown>
+    if (!ids.has(e['fromNode'] as string) || !ids.has(e['toNode'] as string)) {
+      fail(`edge ${i} joins a node that is not in the file`)
+    }
+    const out: JsonObject = {
+      id: e['id'] as string,
+      element: 'edge',
+      source: e['fromNode'] as string,
+      target: e['toNode'] as string,
+    }
+    if (side(e['fromSide'])) out['sourceHandle'] = e['fromSide'] as string
+    if (side(e['toSide'])) out['targetHandle'] = e['toSide'] as string
+    if (isString(e['label'])) out['label'] = e['label'] as string
+    return out as { id: string } & JsonObject
+  })
+  for (const record of [...newNodes, ...newEdges]) {
+    if (board.get(record.id)) fail(`the whiteboard already has the id "${record.id}"`)
+  }
+  for (const record of [...newNodes, ...newEdges]) board.put(record, {}, origin)
+}
