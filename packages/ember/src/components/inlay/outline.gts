@@ -1,0 +1,222 @@
+import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
+import { registerDestructor } from '@ember/destroyable'
+import { fn } from '@ember/helper'
+import { on } from '@ember/modifier'
+import type Owner from '@ember/owner'
+import { htmlSafe } from '@ember/template'
+import { Badge } from '@ember-joinery/ember'
+import { setSelection } from '@inlay-ts/core'
+import type { DocRecord, PresenceAwareness, Records } from '@inlay-ts/core'
+import PresenceRing from './presence-ring.gts'
+
+export interface OutlineSignature {
+  Args: {
+    /** The records of the outline: `openDoc(handle, 'outline')`. */
+    records: Records
+    /** The accessible name of the tree. */
+    label: string
+    /** The awareness of the document. With it, the outline shows and writes the selection. */
+    awareness?: PresenceAwareness
+    /** The origin of each move, for example the undo scope of the person. */
+    origin?: unknown
+  }
+  Element: HTMLUListElement
+}
+
+/** One visible item of the tree. */
+interface Row {
+  record: DocRecord
+  title: string
+  level: number
+  size: number
+  position: number
+  /** The number of children. */
+  count: number
+  expanded: boolean
+}
+
+const titleOf = (record: DocRecord) =>
+  typeof record['title'] === 'string' && record['title'] !== '' ? record['title'] : record.id
+
+/**
+ * A co-edited outline (FR-3, NFR-3): a tree of records with the `tree` and `treeitem` roles.
+ *
+ * - ArrowUp and ArrowDown move the focus. ArrowRight opens an item, ArrowLeft closes it.
+ * - Tab makes the item a child of the item above it. Shift+Tab moves it after its parent.
+ * - Alt+ArrowUp and Alt+ArrowDown move the item before or after its sibling.
+ *
+ * A closed item shows the number of its children. The tree reads the records with the read rule
+ * of `Records`, so each record shows one time, with no loop.
+ */
+export default class Outline extends Component<OutlineSignature> {
+  /** Changes at each change of the records, so the getters read them again. */
+  @tracked private changes = 0
+  /** The ids of the closed items. This is local state: it is not in the document. */
+  @tracked private closed = new Set<string>()
+  /** The id of the item with the tab stop. */
+  @tracked private active: string | null = null
+
+  constructor(owner: Owner, args: OutlineSignature['Args']) {
+    super(owner, args)
+    registerDestructor(
+      this,
+      args.records.onChange(() => this.changes++),
+    )
+  }
+
+  get rows(): Row[] {
+    void this.changes
+    const rows: Row[] = []
+    const walk = (parent: string | null, level: number) => {
+      const children = this.args.records.children(parent)
+      children.forEach((record, index) => {
+        const count = this.args.records.children(record.id).length
+        const expanded = count > 0 && !this.closed.has(record.id)
+        rows.push({
+          record,
+          title: titleOf(record),
+          level,
+          size: children.length,
+          position: index + 1,
+          count,
+          expanded,
+        })
+        if (expanded) walk(record.id, level + 1)
+      })
+    }
+    walk(null, 1)
+    return rows
+  }
+
+  get tabStop(): string | null {
+    const rows = this.rows
+    return rows.some(row => row.record.id === this.active)
+      ? this.active
+      : (rows[0]?.record.id ?? null)
+  }
+
+  indent = (row: Row) => htmlSafe(`padding-inline-start: ${(row.level - 1) * 1.5 + 0.5}rem`)
+
+  isTabStop = (row: Row) => row.record.id === this.tabStop
+
+  focused = (id: string) => {
+    this.active = id
+    if (this.args.awareness) setSelection(this.args.awareness, { kind: 'outline', ids: [id] })
+  }
+
+  keydown = (id: string, event: KeyboardEvent) => {
+    const tree = (event.currentTarget as HTMLElement).closest('[role="tree"]')
+    const handled = this.#key(id, event)
+    if (!handled) return
+    event.preventDefault()
+    // A move or a new focus changes the DOM: focus the item again after the render, which
+    // runs in a microtask before this task.
+    setTimeout(() => {
+      const target = this.active ?? id
+      tree?.querySelector<HTMLElement>(`[data-id="${CSS.escape(target)}"]`)?.focus()
+    }, 0)
+  }
+
+  /** Runs the key of `event` on the item `id`. True when the outline used the key. */
+  #key(id: string, event: KeyboardEvent): boolean {
+    const records = this.args.records
+    const origin = this.args.origin
+    const rows = this.rows
+    const index = rows.findIndex(row => row.record.id === id)
+    const row = rows[index]
+    if (!row) return false
+    const parent = records.parentOf(id)
+    const siblings = records.children(parent)
+    const at = siblings.findIndex(record => record.id === id)
+    const { key, altKey, shiftKey } = event
+    if (key === 'Tab' && !shiftKey) {
+      const above = siblings[at - 1]
+      if (!above) return false
+      records.move(id, { parent: above.id }, origin)
+      this.#open(above.id)
+    } else if (key === 'Tab' && shiftKey) {
+      if (parent === null) return false
+      records.move(id, { after: parent }, origin)
+    } else if (key === 'ArrowUp' && altKey) {
+      const before = siblings[at - 1]
+      if (!before) return false
+      records.move(id, { before: before.id }, origin)
+    } else if (key === 'ArrowDown' && altKey) {
+      const after = siblings[at + 1]
+      if (!after) return false
+      records.move(id, { after: after.id }, origin)
+    } else if (key === 'ArrowUp' || key === 'ArrowDown') {
+      const next = rows[index + (key === 'ArrowUp' ? -1 : 1)]
+      if (!next) return false
+      this.active = next.record.id
+    } else if (key === 'ArrowRight') {
+      if (row.count === 0) return false
+      if (row.expanded) this.active = rows[index + 1]?.record.id ?? id
+      else this.#open(id)
+    } else if (key === 'ArrowLeft') {
+      if (row.expanded) this.#close(id)
+      else if (parent !== null) this.active = parent
+      else return false
+    } else {
+      return false
+    }
+    return true
+  }
+
+  #open(id: string) {
+    const closed = new Set(this.closed)
+    closed.delete(id)
+    this.closed = closed
+  }
+
+  #close(id: string) {
+    this.closed = new Set([...this.closed, id])
+  }
+
+  <template>
+    <ul
+      role='tree'
+      aria-label={{@label}}
+      data-test-inlay-outline
+      data-state={{if this.rows.length 'ready' 'empty'}}
+      style='list-style: none; margin: 0; padding: 0'
+      ...attributes
+    >
+      {{#each this.rows key='record.id' as |row|}}
+        <li
+          role='treeitem'
+          aria-level={{row.level}}
+          aria-setsize={{row.size}}
+          aria-posinset={{row.position}}
+          aria-expanded={{if row.count (if row.expanded 'true' 'false')}}
+          aria-selected={{if (this.isTabStop row) 'true' 'false'}}
+          tabindex={{if (this.isTabStop row) '0' '-1'}}
+          data-id={{row.record.id}}
+          data-test-inlay-outline-item
+          style={{this.indent row}}
+          {{on 'focus' (fn this.focused row.record.id)}}
+          {{on 'keydown' (fn this.keydown row.record.id)}}
+        >
+          {{#if @awareness}}
+            <PresenceRing @awareness={{@awareness}} @target={{row.record.id}}>
+              <span data-test-inlay-outline-title>{{row.title}}</span>
+              {{#if row.count}}
+                {{#unless row.expanded}}
+                  <Badge @variant='secondary' data-test-inlay-outline-count>{{row.count}}</Badge>
+                {{/unless}}
+              {{/if}}
+            </PresenceRing>
+          {{else}}
+            <span data-test-inlay-outline-title>{{row.title}}</span>
+            {{#if row.count}}
+              {{#unless row.expanded}}
+                <Badge @variant='secondary' data-test-inlay-outline-count>{{row.count}}</Badge>
+              {{/unless}}
+            {{/if}}
+          {{/if}}
+        </li>
+      {{/each}}
+    </ul>
+  </template>
+}
