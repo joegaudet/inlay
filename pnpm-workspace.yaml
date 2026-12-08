@@ -12,6 +12,9 @@ minimumReleaseAgeExclude:
   - '@dovetail-ts/crdt-loro@1.1.2 || 2.0.0'
   - '@dovetail-ts/crdt-yjs@1.1.2 || 2.0.0'
   - '@dovetail-ts/crdt@1.1.2 || 2.0.0'
+  - '@meridian-ts/core@1.4.0'
+  - '@meridian-ts/draw@1.4.0'
+  - '@meridian-ts/ember@1.4.0'
 
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.

@@ -53,6 +53,7 @@
   "dependencies": {
     "@embroider/addon-shim": "^1.10.3",
     "@inlay-ts/core": "workspace:*",
+    "@inlay-ts/meridian": "workspace:*",
     "@real-enums/core": "^2.3.1",
     "@switchyard-ts/core": "^0.8.0",
     "decorator-transforms": "^2.4.0"
@@ -94,6 +95,7 @@
     "main": "addon-main.cjs",
     "app-js": {
       "./components/inlay/code.js": "./dist/_app_/components/inlay/code.js",
+      "./components/inlay/map-follow.js": "./dist/_app_/components/inlay/map-follow.js",
       "./components/inlay/outline.js": "./dist/_app_/components/inlay/outline.js",
       "./components/inlay/poll.js": "./dist/_app_/components/inlay/poll.js",
       "./components/inlay/presence-ring.js": "./dist/_app_/components/inlay/presence-ring.js",
