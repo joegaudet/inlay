@@ -38,11 +38,11 @@ module('Guide | kinds', function (hooks) {
     const pollHandle = memoryDoc()
     createDoc(pollHandle, 'poll')
     // #region create
-    const board = createDoc(handle, 'board')
-    board.put({ id: 'c1', title: 'Write the PRD' })
+    const outline = createDoc(handle, 'outline')
+    outline.put({ id: 'c1', title: 'Write the PRD' })
     // #endregion
     // #region open
-    const same = openDoc(handle, 'board')
+    const same = openDoc(handle, 'outline')
     same.get('c1') // { id: 'c1', title: 'Write the PRD', rank: 'V', parent: null }
     // #endregion
     const message = (() => {

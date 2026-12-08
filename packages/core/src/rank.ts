@@ -5,6 +5,11 @@
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 const VALID = /^[0-9A-Za-z]*[1-9A-Za-z]$/
 
+/** True when `rank` is a valid rank: `rankBetween` can use it. A rank from a peer is not trusted. */
+export function isRank(rank: unknown): rank is string {
+  return typeof rank === 'string' && VALID.test(rank)
+}
+
 function check(rank: string): void {
   if (!VALID.test(rank)) {
     throw new RangeError(`"${rank}" is not a rank: use 0-9, A-Z and a-z, with no 0 at the end.`)

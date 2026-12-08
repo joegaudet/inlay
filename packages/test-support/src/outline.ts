@@ -65,6 +65,11 @@ export class OutlineHarness extends InlayHarness {
     await (await this.item(title)).self.focus()
   }
 
+  /** Moves the focus out of the item `title`, and out of the tree. */
+  async blur(title: string): Promise<void> {
+    await (await this.item(title)).self.blur()
+  }
+
   /** Presses `key` (for example `Tab`, `Shift+Tab` or `Alt+ArrowUp`) on the item `title`. */
   async press(title: string, key: string): Promise<void> {
     await (await this.item(title)).self.press(key)

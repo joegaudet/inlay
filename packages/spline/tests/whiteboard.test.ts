@@ -136,8 +136,119 @@ describe('JSON Canvas', () => {
       { nodes: 'x' },
       { nodes: [{ id: 'a', type: 'text', x: 0, y: 0, width: 1 }] },
       { nodes: [], edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }] },
+      // Review 4: a duplicate id inside the file (node and node, node and edge).
+      {
+        nodes: [
+          { id: 'a', type: 'text', x: 0, y: 0, width: 1, height: 1 },
+          { id: 'a', type: 'text', x: 5, y: 5, width: 1, height: 1 },
+        ],
+      },
+      {
+        nodes: [
+          { id: 'a', type: 'text', x: 0, y: 0, width: 1, height: 1 },
+          { id: 'b', type: 'text', x: 5, y: 5, width: 1, height: 1 },
+        ],
+        edges: [{ id: 'a', fromNode: 'a', toNode: 'b' }],
+      },
     ]
     for (const file of bad) expect(() => fromJsonCanvas(whiteboard, file)).toThrow(TypeError)
     expect(whiteboard.all()).toEqual([])
+  })
+})
+
+describe('splineSync with elements from a peer (review 3)', () => {
+  /** A whiteboard with the records `values`, as a peer wrote them. */
+  const remote = (...values: Record<string, unknown>[]) => {
+    const map = new MemoryMap()
+    values.forEach((value, i) =>
+      map.set(String(value['id']), { rank: `V${i + 1}`, parent: null, ...value } as never),
+    )
+    return records(map)
+  }
+  const node = { id: 'n1', element: 'node', position: { x: 1, y: 2 }, data: { label: 'A' } }
+
+  it('keeps only the known fields of a node, and drops style and class fields', () => {
+    const sync = splineSync(
+      remote(
+        { ...node, initialWidth: 999, class: 'evil', style: 'color:red', height: 40 },
+        { ...node, id: 'css', width: '1;position:fixed;inset:0;background:url(x)' },
+        { ...node, id: 'neg', width: -5 },
+      ),
+    )
+    expect(sync.nodes()).toEqual([
+      { id: 'n1', position: { x: 1, y: 2 }, data: { label: 'A' }, height: 40 },
+    ])
+  })
+
+  it('drops a node with a type that is not known, or with no position or data', () => {
+    const sync = splineSync(
+      remote(
+        { ...node, id: 'proto', type: 'constructor' },
+        { ...node, id: 'nopos', position: undefined },
+        { ...node, id: 'nan', position: { x: 'a', y: 0 } },
+        { ...node, id: 'nodata', data: 'x' },
+        { ...node, id: 'ok', type: 'input' },
+      ),
+    )
+    expect(sync.nodes().map(item => item.id)).toEqual(['ok'])
+    expect(() => toJsonCanvas(sync.board)).not.toThrow()
+  })
+
+  it('accepts the node types of the app', () => {
+    const sync = splineSync(remote({ ...node, type: 'note' }), { nodeTypes: ['note'] })
+    expect(sync.nodes().map(item => item.type)).toEqual(['note'])
+  })
+
+  it('drops an edge with an unknown type, or a source that is not a string', () => {
+    const edge = { id: 'e1', element: 'edge', source: 'a', target: 'b' }
+    const sync = splineSync(
+      remote(
+        { ...edge, label: 'ok', sourceHandle: 'right', class: 'x' },
+        { ...edge, id: 'e2', type: 'toString' },
+        { ...edge, id: 'e3', source: 5 },
+        { ...edge, id: 'e4', label: { html: '<b>' } },
+      ),
+    )
+    expect(sync.edges()).toEqual([
+      { id: 'e1', source: 'a', target: 'b', label: 'ok', sourceHandle: 'right' },
+    ])
+  })
+
+  it('sends a remote element that is not valid as a remove, and a valid one with known fields', () => {
+    const whiteboard = records(new MemoryMap())
+    const sync = splineSync(whiteboard, { origin: 'ana' })
+    const seen: SplineChanges[] = []
+    sync.subscribe(changes => seen.push(changes))
+    whiteboard.map.set('n1', { rank: 'V', parent: null, ...node, class: 'x' }, 'ben')
+    whiteboard.map.set('n1', { rank: 'V', parent: null, ...node, type: 'constructor' }, 'ben')
+    expect(seen).toEqual([
+      {
+        nodes: [
+          {
+            type: 'add',
+            id: 'n1',
+            item: { id: 'n1', position: { x: 1, y: 2 }, data: { label: 'A' } },
+          },
+        ],
+        edges: [],
+      },
+      { nodes: [{ type: 'remove', id: 'n1' }], edges: [] },
+    ])
+  })
+})
+
+describe('splineSync origin (review 11)', () => {
+  it('has its own origin by default, so a local write does not come back as a replace', () => {
+    const whiteboard = records(new MemoryMap())
+    const sync = splineSync(whiteboard)
+    const seen: SplineChanges[] = []
+    sync.subscribe(changes => seen.push(changes))
+    sync.onNodesChange([
+      { type: 'add', id: 'n1', item: { id: 'n1', position: { x: 0, y: 0 }, data: {} } },
+      { type: 'position', id: 'n1', position: { x: 4, y: 4 }, dragging: true },
+    ])
+    expect(seen).toEqual([])
+    whiteboard.patch('n1', { position: { x: 9, y: 9 } }, 'ben')
+    expect(seen).toHaveLength(1)
   })
 })

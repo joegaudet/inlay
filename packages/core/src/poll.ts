@@ -9,7 +9,7 @@ export interface PollOption {
   label: string
 }
 
-/** The definition of a poll, in the map `poll:<id>`. */
+/** The definition of a poll, in the map `poll:<id>`: the key `setup` and the key `closed`. */
 export interface PollState {
   question: string
   options: PollOption[]
@@ -43,14 +43,17 @@ export class Poll {
     this.votes = handle.map(`votes:${id}`)
   }
 
-  /** Writes the question and the options, and opens the poll. */
+  /**
+   * Writes the question and the options as one value (`setup`), so two setups at the same time
+   * do not mix. It clears the votes and opens the poll.
+   */
   setup(question: string, options: PollOption[], origin?: unknown): void {
     const ids = new Set(options.map(option => option.id))
     if (ids.size !== options.length) throw new Error('Each option of a poll needs its own id.')
-    this.definition.set('question', question, origin)
+    for (const [user] of this.votes.entries()) this.votes.delete(user, origin)
     this.definition.set(
-      'options',
-      options.map(({ id, label }): JsonObject => ({ id, label })),
+      'setup',
+      { question, options: options.map(({ id, label }): JsonObject => ({ id, label })) },
       origin,
     )
     this.definition.set('closed', false, origin)
@@ -58,10 +61,16 @@ export class Poll {
 
   /** The question, the options and the state of the poll now. */
   state(): PollState {
-    const question = this.definition.get('question')
+    // A poll before `setup` was one value has the keys `question` and `options`.
+    const setup = this.definition.get('setup')
+    const value = (key: string) =>
+      typeof setup === 'object' && setup !== null && !Array.isArray(setup)
+        ? setup[key]
+        : this.definition.get(key)
+    const question = value('question')
     return {
       question: typeof question === 'string' ? question : '',
-      options: readOptions(this.definition.get('options')),
+      options: readOptions(value('options')),
       closed: this.definition.get('closed') === true,
     }
   }
@@ -90,10 +99,11 @@ export class Poll {
 
   /** The number of votes for each option. A vote for an option that is not there is not counted. */
   tally(): Record<string, number> {
-    const counts: Record<string, number> = {}
+    // No prototype: an id from a peer can be `constructor` or `__proto__`.
+    const counts: Record<string, number> = Object.create(null)
     for (const option of this.state().options) counts[option.id] = 0
     for (const [, option] of this.votes.entries()) {
-      if (typeof option === 'string' && option in counts) counts[option]! += 1
+      if (typeof option === 'string' && Object.hasOwn(counts, option)) counts[option]! += 1
     }
     return counts
   }

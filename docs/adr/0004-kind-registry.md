@@ -24,10 +24,15 @@ comes with `DocHandle.text` in Dovetail 2.0 (work item D4).
   match it. Code checks `error.name` or the Inlay class.
 - `inlay:meta` has the keys `kind` and `version` (`KIND_VERSION`, now 1). `openDoc` refuses a
   document with no kind, a different kind or a newer version, with a `KindError`. `createDoc`
-  refuses a document that has a different kind.
+  refuses a document that has a different kind. On a document of the same kind, `createDoc`
+  writes nothing and acts as `openDoc`, so it never lowers the version (review fix 8,
+  2026-12-08).
 - `openDoc` gives the model of the kind from one table in `kinds.ts`. In I4 each record kind
   gives the `Records` of the map `records:<kind>`, and `code` gives the handle. The work item of
-  each kind changes its model in that table.
+  each kind changes its model in that table. Since the review fixes of 2026-12-08 (fix 7), the
+  table matches the bindings: `board` gives the map `records:board` for `board()` of
+  `@inlay-ts/lattice` (a card has no parent and can have a number rank), and `form` gives the
+  map `answers` for `formAnswers` of `@inlay-ts/formwright`.
 - Presence is two awareness fields: `selection` (`{ kind, ids }` or `{ field }`) and `view` (any
   JSON value that the kind checks). `selections` and `views` read only the remote clients with a
   valid user, and a color that is not a hex color is gray.

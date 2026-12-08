@@ -1,6 +1,6 @@
 // Records: JSON objects by id in one shared map, with a rank for the order and a parent for trees
 // (ADR 0001). The model uses only `RecordMap`, so it works on each Dovetail engine.
-import { compareRanks, rankBetween } from './rank'
+import { compareRanks, isRank, rankBetween } from './rank'
 import type { JsonObject, JsonValue, RecordMap } from './map'
 
 /** One record. `parent` is the id of the record that contains it, or null for the root. */
@@ -27,7 +27,7 @@ function isRecord(key: string, value: JsonValue | undefined): value is DocRecord
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   return (
     value.id === key &&
-    typeof value.rank === 'string' &&
+    isRank(value.rank) &&
     (value.parent === null || typeof value.parent === 'string')
   )
 }
@@ -61,10 +61,25 @@ export class Records {
 
   /** The records that show under `parent` (null: the root), by rank, then by id. */
   children(parent: string | null): DocRecord[] {
-    const parents = this.parents()
-    return this.all()
-      .filter(record => parents.get(record.id) === parent)
-      .sort(byRank)
+    return this.tree().get(parent) ?? []
+  }
+
+  /**
+   * The children of each parent that shows (null: the root), by rank, then by id, in one read of
+   * the map. A view of the whole tree reads this one time, not `children` for each record.
+   */
+  tree(): Map<string | null, DocRecord[]> {
+    const records = this.all()
+    const parents = this.parents(records)
+    const tree = new Map<string | null, DocRecord[]>()
+    for (const record of records) {
+      const parent = parents.get(record.id) ?? null
+      const siblings = tree.get(parent)
+      if (siblings) siblings.push(record)
+      else tree.set(parent, [record])
+    }
+    for (const siblings of tree.values()) siblings.sort(byRank)
+    return tree
   }
 
   /** Adds a record at `place`. Throws when the id exists. */
@@ -131,8 +146,7 @@ export class Records {
   }
 
   /** The parent that a client shows for each record (the read rule of ADR 0001). */
-  private parents(): Map<string, string | null> {
-    const records = this.all()
+  private parents(records: DocRecord[] = this.all()): Map<string, string | null> {
     const live = new Set(records.map(record => record.id))
     const parents = new Map<string, string | null>()
     for (const record of records) {

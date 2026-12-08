@@ -13,13 +13,17 @@ export interface PresenceRingSignature {
     awareness: PresenceAwareness
     /** The id of the record or the field that the ring is around. */
     target: string
+    /** The kind of the records (for example `outline`). With it, a selection of records must be of this kind. */
+    kind?: string
   }
   Blocks: { default: [] }
   Element: HTMLDivElement
 }
 
-const selects = (selection: Selection, target: string): boolean =>
-  'field' in selection ? selection.field === target : selection.ids.includes(target)
+const selects = (selection: Selection, target: string, kind: string | undefined): boolean =>
+  'field' in selection
+    ? selection.field === target
+    : (kind === undefined || selection.kind === kind) && selection.ids.includes(target)
 
 /**
  * A ring around its content, with the name of each other person who selects `@target` (FR-14).
@@ -42,7 +46,8 @@ export default class PresenceRing extends Component<PresenceRingSignature> {
     void this.changes
     const seen = new Set<string>()
     return selections(this.args.awareness).filter(peer => {
-      if (!selects(peer.value, this.args.target) || seen.has(peer.user.id)) return false
+      if (!selects(peer.value, this.args.target, this.args.kind) || seen.has(peer.user.id))
+        return false
       seen.add(peer.user.id)
       return true
     })

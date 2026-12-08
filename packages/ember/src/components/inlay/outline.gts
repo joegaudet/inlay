@@ -1,5 +1,5 @@
 import Component from '@glimmer/component'
-import { tracked } from '@glimmer/tracking'
+import { cached, tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -65,13 +65,16 @@ export default class Outline extends Component<OutlineSignature> {
     )
   }
 
+  /** One read of the map for each change: the tree, in one pass (review 5). */
+  @cached
   get rows(): Row[] {
     void this.changes
     const rows: Row[] = []
+    const tree = this.args.records.tree()
     const walk = (parent: string | null, level: number) => {
-      const children = this.args.records.children(parent)
+      const children = tree.get(parent) ?? []
       children.forEach((record, index) => {
-        const count = this.args.records.children(record.id).length
+        const count = tree.get(record.id)?.length ?? 0
         const expanded = count > 0 && !this.closed.has(record.id)
         rows.push({
           record,
@@ -89,6 +92,7 @@ export default class Outline extends Component<OutlineSignature> {
     return rows
   }
 
+  @cached
   get tabStop(): string | null {
     const rows = this.rows
     return rows.some(row => row.record.id === this.active)
@@ -103,6 +107,14 @@ export default class Outline extends Component<OutlineSignature> {
   focused = (id: string) => {
     this.active = id
     if (this.args.awareness) setSelection(this.args.awareness, { kind: 'outline', ids: [id] })
+  }
+
+  /** The focus leaves the tree: the selection presence goes (review 13). */
+  focusout = (event: FocusEvent) => {
+    const tree = event.currentTarget as HTMLElement
+    const next = event.relatedTarget
+    if (next instanceof Node && tree.contains(next)) return
+    if (this.args.awareness) setSelection(this.args.awareness, null)
   }
 
   keydown = (id: string, event: KeyboardEvent) => {
@@ -182,6 +194,7 @@ export default class Outline extends Component<OutlineSignature> {
       data-state={{if this.rows.length 'ready' 'empty'}}
       style='list-style: none; margin: 0; padding: 0'
       ...attributes
+      {{on 'focusout' this.focusout}}
     >
       {{#each this.rows key='record.id' as |row|}}
         <li
@@ -199,7 +212,7 @@ export default class Outline extends Component<OutlineSignature> {
           {{on 'keydown' (fn this.keydown row.record.id)}}
         >
           {{#if @awareness}}
-            <PresenceRing @awareness={{@awareness}} @target={{row.record.id}}>
+            <PresenceRing @awareness={{@awareness}} @target={{row.record.id}} @kind='outline'>
               <span data-test-inlay-outline-title>{{row.title}}</span>
               {{#if row.count}}
                 {{#unless row.expanded}}

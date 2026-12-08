@@ -84,3 +84,18 @@ describe('compareBoardRanks', () => {
     expect(['b', 3, 'a', 1].sort(compareBoardRanks)).toEqual([1, 3, 'a', 'b'])
   })
 })
+
+describe('board with ranks from a peer', () => {
+  it('ignores a card whose string rank is not valid, and keeps number ranks (review 6)', async () => {
+    const map = new MemoryMap({
+      a: { id: 'a', status: 'todo', rank: 'V' },
+      n: { id: 'n', status: 'todo', rank: 2 },
+      bad: { id: 'bad', status: 'todo', rank: 'a0' },
+      empty: { id: 'empty', status: 'todo', rank: '' },
+    })
+    const cards = board(map, { lane: 'status' })
+    expect(order(cards)).toEqual(['n', 'a'])
+    await expect(cards.move({ id: 'a' }, 'todo', 0, 'todo')).resolves.toBeUndefined()
+    expect(() => cards.add({ id: 'c', status: 'todo' })).not.toThrow()
+  })
+})

@@ -63,3 +63,29 @@ describe('focusField', () => {
     expect(selections(ana)).toEqual([])
   })
 })
+
+describe('formAnswers and the Formwright form life cycle', () => {
+  it('has a rollback that writes nothing, so a person who leaves keeps the edits of peers (review 1)', () => {
+    const map = new MemoryMap({ title: 'Plan' })
+    const form = formAnswers(map, { origin: 'ana' })
+    map.set('title', 'From Ben', 'remote')
+    const writes: string[][] = []
+    map.onChange(keys => writes.push(keys))
+    // Formwright calls `rollback` (when it is there) in place of `set` for each baseline value,
+    // when a dirty form is destroyed or reset.
+    form.adapter.rollback(form.answers)
+    expect(writes).toEqual([])
+    expect(map.get('title')).toBe('From Ben')
+    expect(form.answers['title']).toBe('From Ben')
+  })
+
+  it('refuses a nested model or a dotted path, because the answers are flat in 0.1 (review 2)', () => {
+    const map = new MemoryMap()
+    const form = formAnswers(map)
+    expect(() => form.adapter.set({}, 'city', 'Oslo')).toThrow(/flat/)
+    expect(() => form.adapter.get({}, 'city')).toThrow(/flat/)
+    expect(() => form.adapter.set(form.answers, 'address.city', 'Oslo')).toThrow(/flat/)
+    expect(() => form.adapter.get(form.answers, 'address.city')).toThrow(/flat/)
+    expect(map.entries()).toEqual([])
+  })
+})

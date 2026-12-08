@@ -1,6 +1,6 @@
 // @inlay-ts/lattice: a Lattice board on a map of cards with a string rank (FR-5, ADR 0001). The
 // binding types the board structurally, so it has no Lattice import.
-import { rankBetween } from '@inlay-ts/core'
+import { isRank, rankBetween } from '@inlay-ts/core'
 import type { JsonObject, JsonValue, RecordMap } from '@inlay-ts/core'
 
 /** The rank of a card. A number rank is from a board before Inlay (Dovetail ADR 0031). */
@@ -27,8 +27,7 @@ function isCard(key: string, value: JsonValue | undefined): value is Card {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const rank = value['rank']
   return (
-    value['id'] === key &&
-    ((typeof rank === 'number' && Number.isFinite(rank)) || typeof rank === 'string')
+    value['id'] === key && ((typeof rank === 'number' && Number.isFinite(rank)) || isRank(rank))
   )
 }
 
