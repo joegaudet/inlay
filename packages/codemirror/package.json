@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joegaudet/inlay.git",
     "directory": "packages/codemirror"
   },
-  "homepage": "https://joegaudet.com/inlay/",
+  "homepage": "https://ember-workbench.dev/inlay/",
   "bugs": "https://github.com/joegaudet/inlay/issues",
   "keywords": [
     "realtime",
