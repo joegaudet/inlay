@@ -437,7 +437,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
         </div>
         <div>
           <dt>Updated</dt>
-          <dd data-meta="updated"><time>2026-12-07</time></dd>
+          <dd data-meta="updated"><time>2026-12-08</time></dd>
         </div>
         <div>
           <dt>One-pager</dt>
@@ -446,9 +446,9 @@ ul.assumptions li::marker{color:var(--accent-strong)}
         <div>
           <dt>Related</dt>
           <dd data-meta="related">
-            <a href="../../adr/0032-record-documents.md">ADR 0032</a>,
-            <a href="../../adr/0031-lattice-map-source.md">ADR 0031</a>,
-            <a href="../2026-12-07-crdt-sheets/index.html">PRD: Co-edited Sheets</a>
+            <a href="../../adr/0001-record-documents.md">ADR 0001</a>,
+            <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/docs/adr/0031-lattice-map-source.md">Dovetail ADR 0031</a>,
+            <a href="https://github.com/joegaudet/dovetail/blob/7e0edad1b87f454eaf8009726dd5f0fd2e3482bd/docs/prd/2026-12-07-crdt-sheets/index.html">Dovetail PRD: Co-edited Sheets</a>
           </dd>
         </div>
       </dl>
@@ -479,7 +479,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
             The type of a document (<code>text</code>, <code>sheet</code>, <code>board</code>,
             <code>outline</code>, <code>code</code>, <code>whiteboard</code>, <code>slides</code>,
             <code>poll</code>, <code>form</code> or <code>map</code>), in the key
-            <code>kind</code> of the map <code>dovetail:meta</code>.
+            <code>kind</code> of the map <code>inlay:meta</code>.
           </dd>
         </div>
         <div>
@@ -521,19 +521,14 @@ ul.assumptions li::marker{color:var(--accent-strong)}
       <h2>Problem and context</h2>
       <p>
         A Dovetail document gives an app two things to co-edit. They are rich text through the
-        Tiptap binding, and maps of JSON values in which each key merges on its own (<code
-          class="path"
-          >packages/crdt/src/engine.ts:98</code
-        >). There is no ordered collection, no tree and no plain text for code. An app that wants a
+        Tiptap binding, and maps of JSON values in which each key merges on its own (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L98"><code>packages/crdt/src/engine.ts:98</code></a>). There is no ordered collection, no tree and no plain text for code. An app that wants a
         co-edited board, outline, canvas, poll, form or map must design its own data model on the
         map. It must solve order, moves and deletes again.
       </p>
       <p>
         The board branch did this one time for Lattice boards. ADR 0031 writes a number rank between
         two cards. It records the limit: "A number rank halves the gap, so after about 50 moves to
-        one place, the gap is too small" (<code class="path"
-          >packages/integrations/src/lattice.ts:344</code
-        >). The co-edited sheets PRD adds an ordered list, but only on Yjs, and it does not have a
+        one place, the gap is too small" (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>). The co-edited sheets PRD adds an ordered list, but only on Yjs, and it does not have a
         move.
       </p>
       <p>
@@ -632,39 +627,19 @@ ul.assumptions li::marker{color:var(--accent-strong)}
     <section id="current-state">
       <h2 data-state="current">Current state</h2>
       <p>
-        An engine states its features in <code>EngineCapabilities</code> (<code class="path"
-          >packages/crdt/src/engine.ts:15</code
-        >): <code>tiptap</code>, <code>cursors</code>, <code>undo</code>, <code>history</code> and
-        <code>commentAnchors</code>. A document gives maps of JSON values by name (<code
-          class="path"
-          >packages/crdt/src/engine.ts:79</code
-        >). The Yjs engine keeps each map in a <code>Y.Map</code> (<code class="path"
-          >packages/crdt-yjs/src/index.ts:88</code
-        >). Yjs and Loro have the Tiptap binding (<code class="path"
-          >packages/crdt-yjs/src/index.ts:31</code
-        >, <code class="path">packages/crdt-loro/src/index.ts:34</code>); Automerge does not (<code
-          class="path"
-          >packages/crdt-automerge/src/index.ts:32</code
-        >).
+        An engine states its features in <code>EngineCapabilities</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>): <code>tiptap</code>, <code>cursors</code>, <code>undo</code>, <code>history</code> and
+        <code>commentAnchors</code>. A document gives maps of JSON values by name (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L79"><code>packages/crdt/src/engine.ts:79</code></a>). The Yjs engine keeps each map in a <code>Y.Map</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L88"><code>packages/crdt-yjs/src/index.ts:88</code></a>). Yjs and Loro have the Tiptap binding (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-yjs/src/index.ts#L31"><code>packages/crdt-yjs/src/index.ts:31</code></a>, <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-loro/src/index.ts#L34"><code>packages/crdt-loro/src/index.ts:34</code></a>); Automerge does not (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt-automerge/src/index.ts#L32"><code>packages/crdt-automerge/src/index.ts:32</code></a>).
       </p>
       <p>
-        Comment threads are in the map <code>dovetail:threads</code> (<code class="path"
-          >packages/tiptap/src/index.ts:158</code
-        >). Presence uses the awareness, with <code>setLocalStateField</code> (<code class="path"
-          >packages/crdt/src/engine.ts:126</code
-        >). The Ember addon has an editor for rich text (<code class="path"
-          >packages/ember/src/components/dovetail/editor.gts:59</code
-        >) and a tracked view of a shared map (<code class="path"
-          >packages/ember/src/tracked-map.ts:10</code
-        >).
+        Comment threads are in the map <code>dovetail:threads</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/tiptap/src/index.ts#L158"><code>packages/tiptap/src/index.ts:158</code></a>). Presence uses the awareness, with <code>setLocalStateField</code> (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L126"><code>packages/crdt/src/engine.ts:126</code></a>). The Ember addon has an editor for rich text (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/components/dovetail/editor.gts#L59"><code>packages/ember/src/components/dovetail/editor.gts:59</code></a>) and a tracked view of a shared map (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/ember/src/tracked-map.ts#L10"><code>packages/ember/src/tracked-map.ts:10</code></a>).
       </p>
       <p>
-        On the board branch, <code>mapSource</code> reads rows from one shared map (<code
-          class="path"
-          >packages/integrations/src/lattice.ts:187</code
-        >) and <code>boardMove</code> writes the lane and a number rank (<code class="path"
-          >packages/integrations/src/lattice.ts:331</code
-        >).
+        On the board branch, <code>mapSource</code> reads rows from one shared map (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L187"><code>packages/integrations/src/lattice.ts:187</code></a>) and <code>boardMove</code> writes the lane and a number rank (<a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L331"><code>packages/integrations/src/lattice.ts:331</code></a>).
+      </p>
+      <p>
+        Each citation above is a link to Dovetail at commit <code>a6fade0</code>. Inlay has no
+        records code yet. The records code and its tests are in Dovetail patch 0004 of the handoff
+        (<code class="path">docs/handoff/patches/0004.patch</code>).
       </p>
       <figure class="uml" id="fig-current" data-title="What an app can co-edit today">
         <script type="text/x-mermaid">
@@ -686,35 +661,27 @@ ul.assumptions li::marker{color:var(--accent-strong)}
             "E": {
               "title": "Dovetail editor",
               "summary": "The rich text component.",
-              "body": "The only co-edited editor of the Ember addon.",
-              "paths": ["packages/ember/src/components/dovetail/editor.gts:59"]
+              "body": "The only co-edited editor of the Ember addon. In Dovetail at a6fade0: packages/ember/src/components/dovetail/editor.gts:59."
             },
             "L": {
               "title": "mapSource and boardMove",
               "summary": "Lattice board on a map.",
-              "body": "One shared-map value for each row, ordered by a number rank. About 50 moves to one place exhaust the gap.",
-              "paths": [
-                "packages/integrations/src/lattice.ts:187",
-                "packages/integrations/src/lattice.ts:331"
-              ]
+              "body": "One shared-map value for each row, ordered by a number rank. About 50 moves to one place exhaust the gap. In Dovetail at a6fade0: packages/integrations/src/lattice.ts:187, packages/integrations/src/lattice.ts:331."
             },
             "T": {
               "title": "Tiptap binding",
               "summary": "Rich text in the document.",
-              "body": "Yjs and Loro only.",
-              "paths": ["packages/tiptap/src/index.ts:158"]
+              "body": "Yjs and Loro only. In Dovetail at a6fade0: packages/tiptap/src/index.ts:158."
             },
             "M": {
               "title": "SharedMap",
               "summary": "JSON values by key.",
-              "body": "Each key merges on its own; the last write wins.",
-              "paths": ["packages/crdt/src/engine.ts:98"]
+              "body": "Each key merges on its own; the last write wins. In Dovetail at a6fade0: packages/crdt/src/engine.ts:98."
             },
             "D": {
               "title": "DocHandle",
               "summary": "One CRDT document.",
-              "body": "Gives maps, the awareness, versions and undo scopes.",
-              "paths": ["packages/crdt/src/engine.ts:62"]
+              "body": "Gives maps, the awareness, versions and undo scopes. In Dovetail at a6fade0: packages/crdt/src/engine.ts:62."
             }
           }
         </script>
@@ -726,7 +693,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
       <p>
         A new module in <code>@dovetail-ts/crdt</code> gives records on a <code>SharedMap</code>: a
         string rank, a parent id, and fixed read rules for deleted parents and loops. A kind
-        registry writes the kind into <code>dovetail:meta</code> and opens the right model. Each
+        registry writes the kind into <code>inlay:meta</code> and opens the right model. Each
         kind is a thin layer on records, except code, which needs plain text from the engine.
         Bindings for Spline, Meridian, Formwright and CodeMirror go in subpath exports of
         <code>@dovetail-ts/integrations</code>, as Lattice does today. The Ember addon gets two
@@ -769,14 +736,13 @@ ul.assumptions li::marker{color:var(--accent-strong)}
             "K": {
               "title": "Kind registry (new)",
               "summary": "Kind to model.",
-              "body": "Writes the kind into dovetail:meta when it makes a document, and refuses to open a document of a different kind.",
+              "body": "Writes the kind into inlay:meta when it makes a document, and refuses to open a document of a different kind.",
               "reqs": ["FR-1"]
             },
             "E": {
               "title": "Dovetail editor",
               "summary": "No change.",
-              "body": "Rich text, and the body of each slide.",
-              "paths": ["packages/ember/src/components/dovetail/editor.gts:59"]
+              "body": "Rich text, and the body of each slide. In Dovetail at a6fade0: packages/ember/src/components/dovetail/editor.gts:59."
             },
             "R": {
               "title": "Records, rank, tree (new)",
@@ -799,35 +765,30 @@ ul.assumptions li::marker{color:var(--accent-strong)}
             "L": {
               "title": "mapSource and boardMove",
               "summary": "String rank.",
-              "body": "boardMove writes a string rank from the records module. A number rank in an old row still sorts.",
-              "reqs": ["FR-5"],
-              "paths": ["packages/integrations/src/lattice.ts:331"]
+              "body": "boardMove writes a string rank from the records module. A number rank in an old row still sorts. In Dovetail at a6fade0: packages/integrations/src/lattice.ts:331.",
+              "reqs": ["FR-5"]
             },
             "M": {
               "title": "SharedMap",
               "summary": "No change.",
-              "body": "All record kinds use only this interface, so they work on each engine.",
-              "paths": ["packages/crdt/src/engine.ts:98"]
+              "body": "All record kinds use only this interface, so they work on each engine. In Dovetail at a6fade0: packages/crdt/src/engine.ts:98."
             },
             "T": {
               "title": "Tiptap binding",
               "summary": "No change.",
-              "body": "Slides use one Tiptap field for each slide.",
-              "paths": ["packages/tiptap/src/index.ts:158"]
+              "body": "Slides use one Tiptap field for each slide. In Dovetail at a6fade0: packages/tiptap/src/index.ts:158."
             },
             "D": {
               "title": "DocHandle",
               "summary": "Gets text(name).",
-              "body": "An optional method, present when the engine has the code capability.",
-              "reqs": ["FR-4"],
-              "paths": ["packages/crdt/src/engine.ts:62"]
+              "body": "An optional method, present when the engine has the code capability. In Dovetail at a6fade0: packages/crdt/src/engine.ts:62.",
+              "reqs": ["FR-4"]
             },
             "P": {
               "title": "Presence (new fields)",
               "summary": "Selection and view.",
-              "body": "Two awareness fields: selection (the kind and the record ids) and view (viewport, camera or slide id).",
-              "reqs": ["FR-11", "FR-14"],
-              "paths": ["packages/crdt/src/engine.ts:126"]
+              "body": "Two awareness fields: selection (the kind and the record ids) and view (viewport, camera or slide id). In Dovetail at a6fade0: packages/crdt/src/engine.ts:126.",
+              "reqs": ["FR-11", "FR-14"]
             }
           }
         </script>
@@ -1134,7 +1095,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
       <article class="req" id="FR-1">
         <h3><span class="req-id">FR-1</span>A document has one kind</h3>
         <p>
-          <code>createDoc(handle, kind)</code> writes the kind into <code>dovetail:meta</code>.
+          <code>createDoc(handle, kind)</code> writes the kind into <code>inlay:meta</code>.
           <code>openDoc(handle, kind)</code> returns the model of that kind. It throws when the
           document has a different kind, or when the engine does not have the capability of the
           kind.
@@ -1142,7 +1103,7 @@ ul.assumptions li::marker{color:var(--accent-strong)}
         <ul class="ac">
           <li>
             <b>Given</b> a new document on any engine<br /><b>When</b> the app calls
-            <code>createDoc(handle, 'board')</code><br /><b>Then</b> <code>dovetail:meta</code> has
+            <code>createDoc(handle, 'board')</code><br /><b>Then</b> <code>inlay:meta</code> has
             <code>kind</code> = <code>board</code><br /><b>And</b> a peer that syncs the document
             reads the same kind<br />
           </li>
@@ -1539,25 +1500,22 @@ ul.assumptions li::marker{color:var(--accent-strong)}
               "DOC": {
                 "title": "Document",
                 "summary": "One DocHandle.",
-                "body": "No change to the sync, the storage or the protocol.",
-                "paths": ["packages/crdt/src/engine.ts:62"]
+                "body": "No change to the sync, the storage or the protocol. In Dovetail at a6fade0: packages/crdt/src/engine.ts:62."
               },
               "SHAREDMAP": {
                 "title": "SharedMap",
                 "summary": "No change.",
-                "body": "The maps of today, as dovetail:threads.",
-                "paths": ["packages/crdt/src/engine.ts:98"]
+                "body": "The maps of today, as dovetail:threads. In Dovetail at a6fade0: packages/crdt/src/engine.ts:98."
               },
               "TIPTAP": {
                 "title": "Tiptap field",
                 "summary": "No change.",
-                "body": "Rich text. Slides have one for each slide.",
-                "paths": ["packages/tiptap/src/index.ts:158"]
+                "body": "Rich text. Slides have one for each slide. In Dovetail at a6fade0: packages/tiptap/src/index.ts:158."
               },
               "META": {
-                "title": "dovetail:meta (new)",
+                "title": "inlay:meta (new)",
                 "summary": "The kind.",
-                "body": "kind and a schema version. The sheets PRD uses the same map for kind sheet.",
+                "body": "kind and a schema version. Names that start with dovetail: are for Dovetail, so Inlay uses its own prefix.",
                 "why": "A client must know the kind before it reads the other roots.",
                 "reqs": ["FR-1"]
               },
@@ -1857,16 +1815,14 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
               "DocHandle": {
                 "title": "DocHandle",
                 "summary": "Gets text(name).",
-                "body": "Optional, with the code capability.",
+                "body": "Optional, with the code capability. In Dovetail at a6fade0: packages/crdt/src/engine.ts:62.",
                 "why": "Code needs character merge.",
-                "reqs": ["FR-4"],
-                "paths": ["packages/crdt/src/engine.ts:62"]
+                "reqs": ["FR-4"]
               },
               "SharedMap": {
                 "title": "SharedMap",
                 "summary": "No change.",
-                "body": "The base of all record kinds.",
-                "paths": ["packages/crdt/src/engine.ts:98"]
+                "body": "The base of all record kinds. In Dovetail at a6fade0: packages/crdt/src/engine.ts:98."
               },
               "Records": {
                 "title": "Records (new)",
@@ -1885,10 +1841,9 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
               "LatticeIntegration": {
                 "title": "Lattice integration",
                 "summary": "boardMove uses Records ranks.",
-                "body": "Same exports, string rank.",
+                "body": "Same exports, string rank. In Dovetail at a6fade0: packages/integrations/src/lattice.ts:331.",
                 "why": "The number rank runs out.",
-                "reqs": ["FR-5"],
-                "paths": ["packages/integrations/src/lattice.ts:331"]
+                "reqs": ["FR-5"]
               },
               "WorkbenchBindings": {
                 "title": "Workbench bindings (new)",
@@ -1972,26 +1927,22 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
               "Editor": {
                 "title": "Editor",
                 "summary": "No change.",
-                "body": "Rich text and slide bodies.",
-                "paths": ["packages/ember/src/components/dovetail/editor.gts:59"]
+                "body": "Rich text and slide bodies. In Dovetail at a6fade0: packages/ember/src/components/dovetail/editor.gts:59."
               },
               "LiveCursors": {
                 "title": "LiveCursors",
                 "summary": "No change.",
-                "body": "Remote carets in rich text.",
-                "paths": ["packages/ember/src/components/dovetail/live-cursors.gts:31"]
+                "body": "Remote carets in rich text. In Dovetail at a6fade0: packages/ember/src/components/dovetail/live-cursors.gts:31."
               },
               "TrackedSharedMap": {
                 "title": "TrackedSharedMap",
                 "summary": "No change.",
-                "body": "A tracked view of a shared map.",
-                "paths": ["packages/ember/src/tracked-map.ts:10"]
+                "body": "A tracked view of a shared map. In Dovetail at a6fade0: packages/ember/src/tracked-map.ts:10."
               },
               "DovetailHarness": {
                 "title": "DovetailHarness",
                 "summary": "No change.",
-                "body": "The base harness.",
-                "paths": ["packages/test-support/src/dovetail-harness.ts:13"]
+                "body": "The base harness. In Dovetail at a6fade0: packages/test-support/src/dovetail-harness.ts:13."
               },
               "Outline": {
                 "title": "Outline (new)",
@@ -2039,7 +1990,7 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
       <p>
         Each kind uses the room access of today: a user who can join a room can read and write each
         root of its documents. A client can write a vote with a different user id, so a poll tally
-        is not secure (DEC-2). A client can write any kind into <code>dovetail:meta</code>;
+        is not secure (DEC-2). A client can write any kind into <code>inlay:meta</code>;
         <code>openDoc</code> refuses a document of a different kind. JSON Canvas and GeoJSON imports
         are user input: the bindings read only the known fields of each node, edge and feature. No
         new data goes to a different party; map tiles come from the tile provider that the app sets
@@ -2058,7 +2009,7 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
           The size benchmark (NFR-4) writes the snapshot size of each engine to its report on each
           run.
         </li>
-        <li>The inspector shows the kind of each document from <code>dovetail:meta</code>.</li>
+        <li>The inspector shows the kind of each document from <code>inlay:meta</code>.</li>
         <li>A product metric for adoption is Unknown (open question).</li>
       </ul>
     </section>
@@ -2113,7 +2064,7 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
         <h3><span class="work-id">WI-2</span>Kind registry and selection presence</h3>
         <p>
           <code>createDoc</code>, <code>openDoc</code>, <code>KindError</code>, the
-          <code>dovetail:meta</code> keys (shared with the sheets PRD), and the
+          <code>inlay:meta</code> keys <code>kind</code> and <code>version</code>, and the
           <code>selection</code> and <code>view</code> awareness fields with
           <code>PresenceRing</code>.
         </p>
@@ -2447,7 +2398,7 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
           <b>Revisit if:</b> FW-1 shows a native type that is smaller or faster on all three
           engines.
         </p>
-        <p>ADR 0032 records this decision (see Related).</p>
+        <p>ADR 0001 records this decision (see Related).</p>
       </article>
       <article class="decision" id="DEC-4" data-kind="technical" data-reqs="FR-2 FR-5">
         <h3><span class="decision-id">DEC-4</span>What kind of rank?</h3>
@@ -2478,13 +2429,13 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
         <p class="revisit">
           <b>Revisit if:</b> Rank strings in the size benchmark get longer than 64 characters.
         </p>
-        <p>ADR 0032 records this decision (see Related).</p>
+        <p>ADR 0001 records this decision (see Related).</p>
       </article>
       <article class="decision" id="DEC-5" data-kind="technical" data-reqs="FR-6 FR-9 FR-10">
         <h3><span class="decision-id">DEC-5</span>Where does the code go?</h3>
         <p>
-          A package for each kind needs a reference in the root <code>tsconfig.json</code>, which is
-          a shared file.
+          The kinds need records, a kind registry, bindings to other Workbench libraries and two
+          Ember components. Dovetail must not depend on these bindings.
         </p>
         <div class="table-wrap">
           <table class="options">
@@ -2498,13 +2449,26 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
             <tbody>
               <tr class="chosen">
                 <td>
-                  crdt for records, integrations subpaths for bindings, ember for Outline and Poll
+                  A separate repo, <code>joegaudet/inlay</code>: records in
+                  <code>@inlay-ts/core</code>, one package for each binding, Outline and Poll in
+                  <code>@inlay-ts/ember</code>
                 </td>
-                <td>No shared-file edit</td>
-                <td>Same pattern as the Lattice entry. <a href="#api-6">Bindings</a></td>
+                <td>One more repo to release</td>
+                <td>
+                  Dovetail never depends on Inlay. Inlay builds on released Dovetail 1.x.
+                  <a href="#api-6">Bindings</a>
+                </td>
               </tr>
               <tr>
-                <td>One new package for each kind</td>
+                <td>
+                  In Dovetail: crdt for records, integrations subpaths for bindings, ember for
+                  Outline and Poll
+                </td>
+                <td>No new repo</td>
+                <td>Dovetail gets the code of each kind and releases it with the engines.</td>
+              </tr>
+              <tr>
+                <td>One new Dovetail package for each kind</td>
                 <td>8 root tsconfig references, maintainer approval</td>
                 <td>More packages to release for little gain.</td>
               </tr>
@@ -2512,9 +2476,9 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
           </table>
         </div>
         <p class="revisit">
-          <b>Revisit if:</b> A binding needs a runtime dependency that other users of integrations
-          must not install.
+          <b>Revisit if:</b> Dovetail itself must have one of the kinds.
         </p>
+        <p>ADR 0001 records this decision (see Related).</p>
       </article>
       <article class="decision" id="DEC-6" data-kind="technical" data-reqs="FR-10">
         <h3>
@@ -2643,12 +2607,12 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
             <tr>
               <td>Which engine features exist?</td>
               <td>tiptap, cursors, undo, history, commentAnchors.</td>
-              <td>Code (packages/crdt/src/engine.ts:15)</td>
+              <td>Code (Dovetail <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/crdt/src/engine.ts#L15"><code>packages/crdt/src/engine.ts:15</code></a>)</td>
             </tr>
             <tr>
               <td>How do boards order cards today?</td>
               <td>A number rank; about 50 moves exhaust it.</td>
-              <td>Code (packages/integrations/src/lattice.ts:344)</td>
+              <td>Code (Dovetail <a href="https://github.com/joegaudet/dovetail/blob/a6fade0574707568281f2cd3d671461fdc4c5b45/packages/integrations/src/lattice.ts#L344"><code>packages/integrations/src/lattice.ts:344</code></a>)</td>
             </tr>
             <tr>
               <td>Does Yjs have a movable list, a tree or a counter?</td>
@@ -2710,6 +2674,16 @@ handle.text('code').insert(0, 'const ', origin)</code></pre>
               <td class="num">2026-12-07</td>
               <td>Joe Gaudet (agent)</td>
               <td>First draft.</td>
+            </tr>
+            <tr>
+              <td class="num">2026-12-08</td>
+              <td>Joe Gaudet (agent)</td>
+              <td>
+                Moved the PRD from Dovetail to Inlay (work item I2). The citations of Dovetail paths
+                are links to Dovetail at commit <code>a6fade0</code>. DEC-5 is now "a separate
+                repo". The meta key is <code>inlay:meta</code>. Dovetail ADR 0032 is now Inlay ADR
+                0001. The package names in the API and the work items are not changed yet.
+              </td>
             </tr>
           </tbody>
         </table>
