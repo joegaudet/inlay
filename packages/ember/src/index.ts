@@ -10,4 +10,10 @@ export { default as Slides } from './components/inlay/slides.gts'
 export type { SlidesSignature } from './components/inlay/slides.gts'
 export { default as Code } from './components/inlay/code.gts'
 export type { CodeSignature } from './components/inlay/code.gts'
+export { default as MapFollow } from './components/inlay/map-follow.gts'
+export type {
+  MapFollowApi,
+  MapFollowSignature,
+  MapMoveEvent,
+} from './components/inlay/map-follow.gts'
 export { FollowMachine, FollowState } from './follow.ts'

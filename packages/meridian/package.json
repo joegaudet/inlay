@@ -1,7 +1,6 @@
 {
   "name": "@inlay-ts/meridian",
   "version": "0.0.0",
-  "private": true,
   "description": "Co-edited Meridian map drawings on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -38,8 +37,18 @@
     "build": "tsc --build && tsup",
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
+  "dependencies": {
+    "@inlay-ts/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@meridian-ts/draw": "^1.4.0",
+    "@meridian-ts/ember": "^1.4.0"
+  },
   "devDependencies": {
     "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=22.12.0"
