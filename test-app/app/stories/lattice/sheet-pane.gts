@@ -4,6 +4,7 @@ import Component from '@glimmer/component'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
 import type Owner from '@ember/owner'
+import { Alert } from '@ember-joinery/ember'
 import { EditController } from '@ember-lattice/editing'
 import { createWorkerEngine } from '@ember-lattice/formula-ironcalc'
 import { Workbook } from '@ember-lattice/sheet'
@@ -67,6 +68,7 @@ export class SheetPane extends Component<SheetPaneSignature> {
   readonly book = new Workbook(createWorkerEngine(this.worker))
   readonly editing = new EditController({ onCellEdit: sheetCellEdit })
   @tracked collab: InlaySheetCollab | null = null
+  @tracked error: string | null = null
 
   constructor(owner: Owner, args: SheetPaneSignature['Args']) {
     super(owner, args)
@@ -74,14 +76,25 @@ export class SheetPane extends Component<SheetPaneSignature> {
       this.collab?.destroy()
       this.worker.terminate()
     })
-    void this.book.load(readSheet(args.handle)).then(() => {
-      if (!this.isDestroying) this.collab = sheetCollab(args.handle, this.book)
-    })
+    // A document that IronCalc refuses shows an error, not an empty pane.
+    void Promise.resolve()
+      .then(() => this.book.load(readSheet(args.handle)))
+      .then(() => {
+        if (!this.isDestroying) this.collab = sheetCollab(args.handle, this.book)
+      })
+      .catch((error: unknown) => {
+        if (!this.isDestroying) this.error = error instanceof Error ? error.message : String(error)
+      })
   }
 
   <template>
-    <div class="inlay-sheet-pane">
-      {{#if this.collab}}
+    <div class="inlay-sheet-pane" data-test-inlay-sheet-pane>
+      {{#if this.error}}
+        <Alert @variant="destructive" data-test-inlay-sheet-error as |a|>
+          <a.Title>This sheet cannot open</a.Title>
+          <a.Description>{{this.error}}</a.Description>
+        </Alert>
+      {{else if this.collab}}
         <LatticeSheet
           @workbook={{this.book}}
           @label={{@label}}

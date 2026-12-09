@@ -252,6 +252,34 @@ interface Axes {
   find(sheet: string): { rows: string[]; cols: string[] } | undefined
 }
 
+/** The characters that a sheet name of IronCalc and Excel cannot have. */
+const BAD_NAME = /[[\]:*?/\\]/g
+const MAX_NAME = 31
+
+/**
+ * Valid sheet names that are unique without case, in document order, so that each client gives
+ * the same names. IronCalc refuses a workbook with a duplicate or a bad name.
+ */
+function sheetNames(names: readonly string[]): string[] {
+  const used = new Set<string>()
+  return names.map((raw, index) => {
+    const base =
+      raw
+        .replace(BAD_NAME, '')
+        .trim()
+        .replace(/^'+|'+$/g, '')
+        .slice(0, MAX_NAME)
+        .trim() || `Sheet${index + 1}`
+    let name = base
+    for (let n = 2; used.has(name.toLowerCase()); n++) {
+      const tail = ` (${n})`
+      name = base.slice(0, MAX_NAME - tail.length) + tail
+    }
+    used.add(name.toLowerCase())
+    return name
+  })
+}
+
 function readAxes(records: Records): Axes {
   const tree = records.tree()
   const lines = (sheet: string, axis: Axis) =>
@@ -265,6 +293,8 @@ function readAxes(records: Records): Axes {
       return []
     return [{ id, name, rows: lines(id, 'rows'), cols: lines(id, 'cols') }]
   })
+  const names = sheetNames(sheets.map(sheet => sheet.name))
+  sheets.forEach((sheet, index) => (sheet.name = names[index] ?? sheet.name))
   return { sheets, find: id => sheets.find(sheet => sheet.id === id) }
 }
 
@@ -394,6 +424,13 @@ function readCell(
   return cell
 }
 
+/** A defined name that IronCalc takes: not a cell reference such as `A1` or `R1C1`. */
+const NAME = /^[A-Za-z_\\][A-Za-z0-9_.\\]*$/
+const REFERENCE = /^(?:[A-Za-z]{1,3}\d+|[Rr]\d*[Cc]?\d*)$/
+const validName = (name: string) => NAME.test(name) && !REFERENCE.test(name)
+
+const clamp = (value: number, max: number) => Math.max(0, Math.min(max, Math.trunc(value)))
+
 /** The frozen panes, the names and the merges in `sheet:settings`. */
 function readSettings(handle: KindHandle) {
   const frozen = new Map<string, { rows: number; cols: number }>()
@@ -416,7 +453,14 @@ function readSettings(handle: KindHandle) {
       ])
     }
   }
-  return { frozen, names, merges }
+  // Sorted, then one name for each spelling without case, so each client keeps the same one.
+  const unique = new Map<string, [string, string]>()
+  for (const name of [...names.keys()].sort()) {
+    const ref = names.get(name)
+    if (ref !== undefined && validName(name) && !unique.has(name.toLowerCase()))
+      unique.set(name.toLowerCase(), [name, ref])
+  }
+  return { frozen, names: new Map(unique.values()), merges }
 }
 
 /**
@@ -439,7 +483,8 @@ export function readSheet(handle: KindHandle): SheetDoc {
   const sheets = axes.sheets.map((sheet): SheetData => {
     const rows = new Set(sheet.rows)
     const cols = new Set(sheet.cols)
-    const order = (row: string, col: string) => [sheet.rows.indexOf(row), sheet.cols.indexOf(col)]
+    const rowIndex = new Map(sheet.rows.map((id, index) => [id, index]))
+    const colIndex = new Map(sheet.cols.map((id, index) => [id, index]))
     const cells = [...keys]
       .flatMap(key => {
         const parts = parseKey(key)
@@ -458,17 +503,20 @@ export function readSheet(handle: KindHandle): SheetDoc {
         return [cell]
       })
       .sort((a, b) => {
-        const [ra = 0, ca = 0] = order(a.row, a.col)
-        const [rb = 0, cb = 0] = order(b.row, b.col)
-        return ra - rb || ca - cb
+        const row = (rowIndex.get(a.row) ?? 0) - (rowIndex.get(b.row) ?? 0)
+        return row || (colIndex.get(a.col) ?? 0) - (colIndex.get(b.col) ?? 0)
       })
     const inSheet = (area: Area) =>
       [area.start.row, area.end.row].every(id => rows.has(id)) &&
       [area.start.col, area.end.col].every(id => cols.has(id))
+    const frozen = settings.frozen.get(sheet.id) ?? { rows: 0, cols: 0 }
     return {
       ...sheet,
       cells,
-      frozen: settings.frozen.get(sheet.id) ?? { rows: 0, cols: 0 },
+      frozen: {
+        rows: clamp(frozen.rows, sheet.rows.length),
+        cols: clamp(frozen.cols, sheet.cols.length),
+      },
       merges: (settings.merges.get(sheet.id) ?? []).filter(inSheet),
     }
   })
@@ -674,7 +722,8 @@ function remoteOps(
       for (const axis of ['rows', 'cols'] as const) {
         const added = inserts(sheet.id, axis, model[axis], sheet[axis])
         adds.push(...added)
-        const gone = model[axis].filter(id => !sheet[axis].includes(id))
+        const next = new Set(sheet[axis])
+        const gone = model[axis].filter(id => !next.has(id))
         if (gone.length) {
           deletes.push({
             type: axis === 'rows' ? 'deleteRows' : 'deleteCols',
@@ -709,9 +758,11 @@ function remoteOps(
       }
     }
   }
+  const lines = new Map(
+    doc.sheets.map(sheet => [sheet.id, { rows: new Set(sheet.rows), cols: new Set(sheet.cols) }]),
+  )
   for (const model of book.sheets) {
-    if (!doc.sheets.some(sheet => sheet.id === model.id))
-      deletes.push({ type: 'removeSheet', id: model.id })
+    if (!lines.has(model.id)) deletes.push({ type: 'removeSheet', id: model.id })
   }
   const names = new Map(doc.names.map(({ name, ref }) => [name, ref]))
   for (const [name, ref] of names) {
@@ -724,8 +775,8 @@ function remoteOps(
     const parts = parseKey(key)
     if (!parts || parts.length !== 3) continue
     const [sheet = '', row = '', col = ''] = parts
-    const lines = doc.sheets.find(s => s.id === sheet)
-    if (!lines?.rows.includes(row) || !lines.cols.includes(col)) continue
+    const sheetLines = lines.get(sheet)
+    if (!sheetLines?.rows.has(row) || !sheetLines.cols.has(col)) continue
     cells.push(...cellOps(handle, book, maps, sheet, row, col))
   }
   return [...adds, ...cells, ...settings, ...deletes]
@@ -781,9 +832,10 @@ function readPresence(
 export function sheetCollab(
   handle: SheetHandle,
   book: SheetBook,
-  options: { now?: () => number } = {},
+  options: { now?: () => number; onError?: (error: unknown) => void } = {},
 ): InlaySheetCollab {
   const now = options.now ?? Date.now
+  const onError = options.onError ?? ((error: unknown) => console.error(error))
   const origin = Symbol('sheetCollab')
   const undoStack: SheetWireOp[][] = []
   const redoStack: SheetWireOp[][] = []
@@ -853,11 +905,39 @@ export function sheetCollab(
       scheduled = false
       const keys = changed
       changed = new Map()
-      const ops = remoteOps(handle, book, keys)
-      if (!ops.length) return
-      await book.apply(ops)
-      collab.onRemote?.(ops)
+      try {
+        keepOneSheet()
+        const ops = remoteOps(handle, book, keys)
+        if (!ops.length) return
+        await book.apply(ops)
+        collab.onRemote?.(ops)
+      } catch (error) {
+        onError(error)
+      }
     })
+  }
+
+  /**
+   * Two peers can each remove a different sheet, so the merged document has no sheet. Each peer
+   * then writes the same new sheet, and the writes merge into one.
+   */
+  function keepOneSheet(): void {
+    if (book.sheets.length === 0 || readAxes(new Records(handle.map(RECORDS))).sheets.length) return
+    const ids = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`)
+    writeSheetOps(
+      handle,
+      [{ type: 'addSheet', id: 'sheet', name: 'Sheet1', rows: ids('r', 20), cols: ids('c', 8) }],
+      origin,
+    )
+  }
+
+  /** Each cell of the document, so the first diff finds the changes that came in the load. */
+  function changeAll(): void {
+    for (const name of CELL_MAPS) {
+      for (const [key] of handle.map(name).entries()) changed.set(key, new Set(ALL_CELL_MAPS))
+    }
+    schedule()
   }
 
   const stops = [
@@ -913,5 +993,6 @@ export function sheetCollab(
     settled: () => serial(() => Promise.resolve()),
     destroy: () => stops.forEach(stop => stop()),
   }
+  changeAll()
   return collab
 }

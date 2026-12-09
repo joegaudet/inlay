@@ -83,3 +83,19 @@ describe('writeSheetOps', () => {
     expect(styleOf('r2')).toEqual({ fill: '#eee' })
   })
 })
+
+describe('sheetCollab errors', () => {
+  it('gives an error of the workbook to onError, with no unhandled rejection', async () => {
+    const handle = sheetHandle()
+    const book = new Workbook(engine)
+    await book.load(readSheet(handle))
+    const errors: unknown[] = []
+    const failing = Object.assign(Object.create(book) as Workbook, {
+      apply: () => Promise.reject(new Error('IronCalc refused the name')),
+    })
+    const collab = sheetCollab(handle, failing, { onError: error => errors.push(error) })
+    writeSheetOps(handle, [{ type: 'setCell', sheet: 's1', row: 'r1', col: 'a', value: 1 }], 'peer')
+    await collab.settled()
+    expect(errors).toHaveLength(1)
+  })
+})

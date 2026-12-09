@@ -125,6 +125,39 @@ export function sheetSuite(engine: () => DocEngine): void {
       expect(readSheet(ana).sheets.map(sheet => sheet.name)).toEqual(['Plan', 'Notes'])
     })
 
+    it('give each sheet a valid name, unique without case, in the same way on each client', () => {
+      const { ana, ben } = pair()
+      writeSheetOps(ana, [
+        { type: 'addSheet', id: 's2', name: 'budget', rows: ['n1'], cols: ['c1'] },
+        { type: 'addSheet', id: 's3', name: "'a/b[c]:*?'", rows: ['n1'], cols: ['c1'] },
+        { type: 'addSheet', id: 's4', name: '  ', rows: ['n1'], cols: ['c1'] },
+        { type: 'addSheet', id: 's5', name: 'x'.repeat(40), rows: ['n1'], cols: ['c1'] },
+      ])
+      sync(ana, ben)
+      expect(readSheet(ana).sheets.map(sheet => sheet.name)).toEqual([
+        'Budget',
+        'budget (2)',
+        'abc',
+        'Sheet4',
+        'x'.repeat(31),
+      ])
+      expect(readSheet(ben)).toEqual(readSheet(ana))
+    })
+
+    it('drop a defined name that is not valid, and clamp the frozen panes to the sheet', () => {
+      const { ana } = pair()
+      writeSheetOps(ana, [
+        { type: 'setName', name: 'Total', ref: '{{a,r1}}' },
+        { type: 'setName', name: 'A1', ref: '{{a,r1}}' },
+        { type: 'setName', name: '1x', ref: '{{a,r1}}' },
+        { type: 'setName', name: 'total', ref: '{{a,r2}}' },
+        { type: 'freeze', sheet: 's1', rows: 99, cols: -2 },
+      ])
+      const doc = readSheet(ana)
+      expect(doc.names).toEqual([{ name: 'Total', ref: '{{a,r1}}' }])
+      expect(doc.sheets[0]?.frozen).toEqual({ rows: 3, cols: 0 })
+    })
+
     it('style each cell of a range, one cell at a time', () => {
       const { ana, ben } = pair()
       const range = { sheet: 's1', start: { row: 'r1', col: 'a' }, end: { row: 'r2', col: 'a' } }
@@ -204,6 +237,36 @@ export function sheetSuite(engine: () => DocEngine): void {
       await anas.apply([set('nope', 'a', 'Lost')])
       expect(anaBook.value('s1', 'nope', 'a')).toBeUndefined()
       expect(await anas.undo()).toEqual([])
+    })
+
+    it('keeps one sheet when two people each remove a different sheet', async () => {
+      const { ana, ben } = pair()
+      writeSheetOps(ana, [
+        { type: 'addSheet', id: 's2', name: 'Notes', rows: ['n1'], cols: ['c1'] },
+      ])
+      sync(ana, ben)
+      const anas = sheetCollab(ana, await MemoryBook.of(readSheet(ana)))
+      const bens = sheetCollab(ben, await MemoryBook.of(readSheet(ben)))
+      writeSheetOps(ana, [{ type: 'removeSheet', id: 's1' }], 'ana')
+      writeSheetOps(ben, [{ type: 'removeSheet', id: 's2' }], 'ben')
+      sync(ana, ben)
+      await anas.settled()
+      await bens.settled()
+      sync(ana, ben)
+      expect(readSheet(ana).sheets).toHaveLength(1)
+      expect(readSheet(ana)).toEqual(readSheet(ben))
+      anas.destroy()
+      bens.destroy()
+    })
+
+    it('gives the workbook the changes that came while it loaded', async () => {
+      const { ana } = pair()
+      const book = await MemoryBook.of(readSheet(ana))
+      writeSheetOps(ana, [set('r1', 'a', 'Early')], 'peer')
+      const anas = sheetCollab(ana, book)
+      await anas.settled()
+      expect(book.value('s1', 'r1', 'a')).toBe('Early')
+      anas.destroy()
     })
 
     it('shows the cursor, the range and the edited cell of the peer', async () => {
