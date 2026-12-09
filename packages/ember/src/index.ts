@@ -2,3 +2,5 @@
 // `<Inlay::Outline>`, the slides and `<Inlay::Poll>`.
 export { default as PresenceRing } from './components/inlay/presence-ring.gts'
 export type { PresenceRingSignature } from './components/inlay/presence-ring.gts'
+export { default as Outline } from './components/inlay/outline.gts'
+export type { OutlineSignature } from './components/inlay/outline.gts'

@@ -1,0 +1,79 @@
+import { Harness, role, testId } from '@harnessed-ts/core'
+import { InlayHarness } from './inlay-harness'
+
+/** One visible item of `<Inlay::Outline>`. */
+@Harness({ host: role('treeitem') })
+export class OutlineItemHarness extends InlayHarness {
+  /** The title of the item. */
+  async title(): Promise<string> {
+    return (await this.elementBy(testId('inlay-outline-title')).text()).trim()
+  }
+
+  /** The level of the item: 1 under the root. */
+  async level(): Promise<number> {
+    return Number(await this.self.attribute('aria-level'))
+  }
+
+  /** The child count that a closed item shows, or null when it shows no count. */
+  async childCount(): Promise<string | null> {
+    const count = this.elementBy(testId('inlay-outline-count'))
+    return (await count.count()) === 0 ? null : (await count.text()).trim()
+  }
+
+  /** True for the selected item: it has the tab stop of the tree. */
+  async selected(): Promise<boolean> {
+    return (await this.self.attribute('aria-selected')) === 'true'
+  }
+}
+
+/**
+ * `<Inlay::Outline>`: a tree of records. `state()` is `ready` or `empty`. Each method that takes
+ * a title finds the visible item with that title.
+ */
+@Harness({ host: testId('inlay-outline') })
+export class OutlineHarness extends InlayHarness {
+  /** The visible items. */
+  items(): OutlineItemHarness {
+    return this.childHarness(OutlineItemHarness)
+  }
+
+  /** The visible items, in order: each title after two spaces for each level below 1. */
+  async lines(): Promise<string[]> {
+    return this.items().map(
+      async item => `${'  '.repeat((await item.level()) - 1)}${await item.title()}`,
+    )
+  }
+
+  /** The titles of the visible items, in order. */
+  async titles(): Promise<string[]> {
+    return this.items().map(item => item.title())
+  }
+
+  /** The title of the selected item, or null. */
+  async selected(): Promise<string | null> {
+    const [first] = await this.items().filter(item => item.selected())
+    return first ? first.title() : null
+  }
+
+  /** The child count that the closed item `title` shows, or null. */
+  async childCount(title: string): Promise<string | null> {
+    return (await this.item(title)).childCount()
+  }
+
+  /** Focuses the item `title`. */
+  async focus(title: string): Promise<void> {
+    await (await this.item(title)).self.focus()
+  }
+
+  /** Presses `key` (for example `Tab`, `Shift+Tab` or `Alt+ArrowUp`) on the item `title`. */
+  async press(title: string, key: string): Promise<void> {
+    await (await this.item(title)).self.press(key)
+  }
+
+  /** The visible item `title`. */
+  async item(title: string): Promise<OutlineItemHarness> {
+    const index = (await this.titles()).indexOf(title)
+    if (index === -1) throw new Error(`The outline has no visible item "${title}".`)
+    return this.items().nth(index)
+  }
+}
