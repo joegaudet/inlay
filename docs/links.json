@@ -1,0 +1,202 @@
+{
+  "issues": {},
+  "items": {
+    "prd/2026-12-07-co-edited-document-types#WI-1": {
+      "adrs": [],
+      "decisions": [
+        "DEC-3",
+        "DEC-4"
+      ],
+      "depends": [],
+      "issue": null,
+      "reqs": [
+        "FR-2",
+        "FR-3",
+        "NFR-1"
+      ],
+      "title": "Records, string rank and tree read rule in @dovetail-ts/crdt"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-10": {
+      "adrs": [],
+      "decisions": [
+        "DEC-5",
+        "DEC-6"
+      ],
+      "depends": [],
+      "issue": null,
+      "reqs": [
+        "FR-10"
+      ],
+      "title": "Meridian Draw: change features by id"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-11": {
+      "adrs": [],
+      "decisions": [
+        "DEC-5",
+        "DEC-6"
+      ],
+      "depends": [
+        "WI-2",
+        "WI-10"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-10",
+        "FR-11"
+      ],
+      "title": "Map documents on Meridian"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-12": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-4",
+        "WI-5",
+        "WI-7",
+        "WI-8",
+        "WI-9"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-12",
+        "FR-13"
+      ],
+      "title": "Offline, versions and record comments for each kind"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-13": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-12"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-11",
+        "NFR-2",
+        "NFR-4"
+      ],
+      "title": "Guide, demo panes and benchmarks"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-2": {
+      "adrs": [],
+      "decisions": [
+        "DEC-1"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-1",
+        "FR-14"
+      ],
+      "title": "Kind registry and selection presence"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-3": {
+      "adrs": [],
+      "decisions": [
+        "DEC-4"
+      ],
+      "depends": [
+        "WI-1"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-5"
+      ],
+      "title": "boardMove with a string rank"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-4": {
+      "adrs": [],
+      "decisions": [
+        "DEC-3"
+      ],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-3",
+        "NFR-3"
+      ],
+      "title": "Outline component, harness and story"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-5": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-4"
+      ],
+      "title": "Code capability and the CodeMirror binding"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-6": {
+      "adrs": [],
+      "decisions": [
+        "DEC-5"
+      ],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-6"
+      ],
+      "title": "Whiteboard on Spline"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-7": {
+      "adrs": [],
+      "decisions": [],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-7"
+      ],
+      "title": "Slides"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-8": {
+      "adrs": [],
+      "decisions": [
+        "DEC-2"
+      ],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-8"
+      ],
+      "title": "Polls"
+    },
+    "prd/2026-12-07-co-edited-document-types#WI-9": {
+      "adrs": [],
+      "decisions": [
+        "DEC-5"
+      ],
+      "depends": [
+        "WI-2"
+      ],
+      "issue": null,
+      "reqs": [
+        "FR-9"
+      ],
+      "title": "Forms on Formwright"
+    }
+  },
+  "pages": {
+    "prd/2026-12-07-co-edited-document-types": {
+      "kind": "prd",
+      "onePager": null,
+      "path": "docs/prd/2026-12-07-co-edited-document-types/index.html",
+      "title": "Co-edited Document Types",
+      "tracker": null
+    }
+  },
+  "tracker": null,
+  "version": 1
+}

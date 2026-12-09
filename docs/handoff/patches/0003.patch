@@ -1,0 +1,54 @@
+From c74741027e639314f1ee3868b5bc03e16ae6f3df Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 18:59:02 +0000
+Subject: [PATCH 3/4] crdt-automerge: load the document again after a merged
+ update
+
+With Automerge 3.5.0, after some merges of concurrent writes to one map
+key, the document in memory kept an old value while its heads and its
+saved changes had the new one. Two peers with equal heads then showed
+different values. A load of the saved bytes gives the correct value. The
+records convergence test of the next commit finds the problem.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Ahyfgcs6ispR1hfDArf2wM
+---
+ .changeset/automerge-merge-reload.md | 8 ++++++++
+ packages/crdt-automerge/src/index.ts | 6 ++++++
+ 2 files changed, 14 insertions(+)
+ create mode 100644 .changeset/automerge-merge-reload.md
+
+diff --git a/.changeset/automerge-merge-reload.md b/.changeset/automerge-merge-reload.md
+new file mode 100644
+index 0000000..7cfa6c9
+--- /dev/null
++++ b/.changeset/automerge-merge-reload.md
+@@ -0,0 +1,8 @@
++---
++'@dovetail-ts/crdt-automerge': patch
++---
++
++After a merged update, the Automerge document loads its saved bytes again. With Automerge 3.5.0,
++some merges of concurrent writes to one map key kept an old value in memory, so two peers with
++the same changes showed different values. The load costs time in proportion to the size of the
++document for each merged update.
+diff --git a/packages/crdt-automerge/src/index.ts b/packages/crdt-automerge/src/index.ts
+index 8f4b594..2df3674 100644
+--- a/packages/crdt-automerge/src/index.ts
++++ b/packages/crdt-automerge/src/index.ts
+@@ -92,6 +92,12 @@ export class AutomergeDocHandle implements DocHandle {
+   applyUpdate(update: Uint8Array, origin?: unknown): void {
+     let patches: A.Patch[] = []
+     this.#doc = A.loadIncremental(this.#doc, update, { patchCallback: p => (patches = p) })
++    // shortcut: with Automerge 3.5.0, after some merges of concurrent writes to one key, the
++    // document in memory keeps an old value while its heads and its saved changes have the new
++    // one. A load of the saved bytes gives the correct value. The records convergence test of the
++    // engine suite finds it. The load costs O(size of the document) for each merged update;
++    // remove it when an Automerge release fixes the merge.
++    this.#doc = A.load(A.save(this.#doc), { actor: A.getActorId(this.#doc) })
+     this.#changed(patches, update, origin)
+   }
+ 
+-- 
+2.43.0
+

@@ -1,0 +1,405 @@
+From 8b937bed6729ccd46004857b368cdb1e705d1d37 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 18:13:24 +0000
+Subject: [PATCH 1/4] DocEngine 2.0: SharedList and the sheet capability (WI-1)
+
+DocHandle gets list(name), an ordered list of JSON values, and
+EngineCapabilities gets sheet (FR-1 of the Co-edited Sheets PRD).
+Yjs implements the list on Y.Array. Loro and Automerge report
+sheet: false and throw a CapabilityError.
+
+The engine suite tests insert, delete, deltas and origins, offline
+convergence, snapshots, per-origin undo and version restore of lists.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Ahyfgcs6ispR1hfDArf2wM
+---
+ .changeset/sheet-shared-list.md             |  11 ++
+ packages/crdt-automerge/src/index.ts        |   9 +-
+ packages/crdt-automerge/tests/index.test.ts |   1 +
+ packages/crdt-loro/src/index.ts             |   9 +-
+ packages/crdt-loro/tests/index.test.ts      |   1 +
+ packages/crdt-yjs/src/index.ts              |  20 ++++
+ packages/crdt-yjs/tests/index.test.ts       |   1 +
+ packages/crdt/src/engine.ts                 |  30 ++++++
+ packages/crdt/src/index.ts                  |   2 +
+ packages/crdt/tests/engine-suite.ts         | 108 ++++++++++++++++++++
+ packages/tiptap/tests/yjs.test.ts           |   1 +
+ 11 files changed, 191 insertions(+), 2 deletions(-)
+ create mode 100644 .changeset/sheet-shared-list.md
+
+diff --git a/.changeset/sheet-shared-list.md b/.changeset/sheet-shared-list.md
+new file mode 100644
+index 0000000..106346e
+--- /dev/null
++++ b/.changeset/sheet-shared-list.md
+@@ -0,0 +1,11 @@
++---
++'@dovetail-ts/crdt': major
++'@dovetail-ts/crdt-yjs': major
++'@dovetail-ts/crdt-loro': major
++'@dovetail-ts/crdt-automerge': major
++---
++
++`DocHandle` gets `list(name)`, an ordered list of JSON values (`SharedList`), and
++`EngineCapabilities` gets `sheet`. The Yjs engine has `sheet: true`. The Loro and Automerge
++engines have `sheet: false`, and their `list` throws a `CapabilityError`. This is a breaking
++change for an engine that you write: add `list` and `sheet` to it.
+diff --git a/packages/crdt-automerge/src/index.ts b/packages/crdt-automerge/src/index.ts
+index 0864a5c..8f4b594 100644
+--- a/packages/crdt-automerge/src/index.ts
++++ b/packages/crdt-automerge/src/index.ts
+@@ -8,10 +8,11 @@ import type {
+   DocVersions,
+   EngineCapabilities,
+   JsonValue,
++  SharedList,
+   SharedMap,
+   Version,
+ } from '@dovetail-ts/crdt'
+-import { JsonAwareness } from '@dovetail-ts/crdt'
++import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
+ 
+ /** The root of an Automerge document of Dovetail. */
+ export type AutomergeRoot = Record<string, unknown>
+@@ -34,6 +35,7 @@ export class AutomergeEngine implements DocEngine {
+     undo: false,
+     history: true,
+     commentAnchors: true,
++    sheet: false,
+   }
+ 
+   constructor(readonly now: () => number) {}
+@@ -127,6 +129,11 @@ export class AutomergeDocHandle implements DocHandle {
+    * A map in the root keys `${name}/${key}`. Two peers that make the same map object at the
+    * same time conflict, and Automerge keeps one of the objects only. Root keys do not conflict.
+    */
++  /** Automerge has no sheets in 2.0. */
++  list(_name: string): SharedList {
++    throw new CapabilityError(this.engine.name, 'sheet')
++  }
++
+   map(name: string): SharedMap {
+     const prefix = `${name}/`
+     return {
+diff --git a/packages/crdt-automerge/tests/index.test.ts b/packages/crdt-automerge/tests/index.test.ts
+index 3fd93f2..09cd1c8 100644
+--- a/packages/crdt-automerge/tests/index.test.ts
++++ b/packages/crdt-automerge/tests/index.test.ts
+@@ -12,6 +12,7 @@ describe('automergeEngine', () => {
+       undo: false,
+       history: true,
+       commentAnchors: true,
++      sheet: false,
+     },
+     insert: (handle, index, text, origin) =>
+       handle.change(doc => {
+diff --git a/packages/crdt-loro/src/index.ts b/packages/crdt-loro/src/index.ts
+index a429243..a2119b1 100644
+--- a/packages/crdt-loro/src/index.ts
++++ b/packages/crdt-loro/src/index.ts
+@@ -9,11 +9,12 @@ import type {
+   DocVersions,
+   EngineCapabilities,
+   JsonValue,
++  SharedList,
+   SharedMap,
+   UndoScope,
+   Version,
+ } from '@dovetail-ts/crdt'
+-import { JsonAwareness } from '@dovetail-ts/crdt'
++import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
+ 
+ export interface LoroEngineOptions {
+   /** The clock of the version dates. The default is `Date.now`. */
+@@ -36,6 +37,7 @@ export class LoroEngine implements DocEngine {
+     undo: true,
+     history: true,
+     commentAnchors: true,
++    sheet: false,
+   }
+ 
+   constructor(readonly now: () => number) {}
+@@ -116,6 +118,11 @@ export class LoroDocHandle implements DocHandle {
+     return () => this.#listeners.delete(listener)
+   }
+ 
++  /** Sheets on Loro wait for a list on `LoroMovableList` (FW-3). */
++  list(_name: string): SharedList {
++    throw new CapabilityError(this.engine.name, 'sheet')
++  }
++
+   map(name: string): SharedMap {
+     const map = this.doc.getMap(name)
+     const write = (change: () => void, origin: unknown) =>
+diff --git a/packages/crdt-loro/tests/index.test.ts b/packages/crdt-loro/tests/index.test.ts
+index 1b17ae6..ada855e 100644
+--- a/packages/crdt-loro/tests/index.test.ts
++++ b/packages/crdt-loro/tests/index.test.ts
+@@ -11,6 +11,7 @@ describe('loroEngine', () => {
+       undo: true,
+       history: true,
+       commentAnchors: true,
++      sheet: false,
+     },
+     insert: (handle, index, text, origin) =>
+       handle.transact(doc => doc.getText('body').insert(index, text), origin),
+diff --git a/packages/crdt-yjs/src/index.ts b/packages/crdt-yjs/src/index.ts
+index 6d66230..f7c29e8 100644
+--- a/packages/crdt-yjs/src/index.ts
++++ b/packages/crdt-yjs/src/index.ts
+@@ -10,6 +10,8 @@ import type {
+   EngineCapabilities,
+   JsonObject,
+   JsonValue,
++  ListDelta,
++  SharedList,
+   SharedMap,
+   UndoScope,
+   Version,
+@@ -33,6 +35,7 @@ export class YjsEngine implements DocEngine {
+     undo: true,
+     history: true,
+     commentAnchors: true,
++    sheet: true,
+   }
+ 
+   constructor(readonly now: () => number) {}
+@@ -102,6 +105,23 @@ export class YjsDocHandle implements DocHandle {
+     }
+   }
+ 
++  list(name: string): SharedList {
++    const array = this.doc.getArray<JsonValue>(name)
++    const doc = this.doc
++    return {
++      get: index => array.get(index),
++      toArray: () => array.toArray(),
++      insert: (index, values, origin) => doc.transact(() => array.insert(index, values), origin),
++      delete: (index, count, origin) => doc.transact(() => array.delete(index, count), origin),
++      onChange(listener) {
++        const observer = (event: Y.YArrayEvent<JsonValue>) =>
++          listener(event.changes.delta as ListDelta, event.transaction.origin)
++        array.observe(observer)
++        return () => array.unobserve(observer)
++      },
++    }
++  }
++
+   undoScope(origin: unknown): UndoScope {
+     const manager = new Y.UndoManager(this.doc, { trackedOrigins: new Set([origin]) })
+     return {
+diff --git a/packages/crdt-yjs/tests/index.test.ts b/packages/crdt-yjs/tests/index.test.ts
+index 85d1bfa..b8b3d7d 100644
+--- a/packages/crdt-yjs/tests/index.test.ts
++++ b/packages/crdt-yjs/tests/index.test.ts
+@@ -24,6 +24,7 @@ describe('yjsEngine', () => {
+       undo: true,
+       history: true,
+       commentAnchors: true,
++      sheet: true,
+     },
+     insert: (handle, index, text, origin) =>
+       handle.doc.transact(() => handle.doc.getText('body').insert(index, text), origin),
+diff --git a/packages/crdt/src/engine.ts b/packages/crdt/src/engine.ts
+index e01fe59..fda8aa5 100644
+--- a/packages/crdt/src/engine.ts
++++ b/packages/crdt/src/engine.ts
+@@ -23,6 +23,8 @@ export interface EngineCapabilities {
+   history: boolean
+   /** Positions that follow edits (`DocHandle.relativePosition`), for comment anchors. */
+   commentAnchors: boolean
++  /** Ordered lists (`DocHandle.list`), for the rows and columns of a sheet document. */
++  sheet: boolean
+ }
+ 
+ /** The name of one feature of `EngineCapabilities`. */
+@@ -77,6 +79,12 @@ export interface DocHandle {
+    * with `dovetail:` are for Dovetail (comment threads and versions).
+    */
+   map(name: string): SharedMap
++  /**
++   * An ordered list of JSON values in the document, so it syncs with the content. Names that
++   * start with `dovetail:` are for Dovetail. An engine without `sheet` throws a
++   * `CapabilityError`.
++   */
++  list(name: string): SharedList
+   /** The awareness of the document: the state of each client (user, cursor, typing). */
+   readonly awareness: DocAwareness
+   /** The versions of the document. Absent without `history`. */
+@@ -104,6 +112,28 @@ export interface SharedMap {
+   onChange(listener: (keys: string[], origin: unknown) => void): () => void
+ }
+ 
++/**
++ * One change of a list, in the order of the list: keep `retain` items, add the `insert`
++ * values, or remove `delete` items.
++ */
++export type ListDelta = ({ retain: number } | { insert: JsonValue[] } | { delete: number })[]
++
++/**
++ * An ordered list of JSON values in a document. Inserts and deletes of peers merge: each item
++ * keeps its place among the items that were next to it.
++ */
++export interface SharedList {
++  /** The value at `index`, or undefined after the end. */
++  get(index: number): JsonValue | undefined
++  toArray(): JsonValue[]
++  /** Adds `values` before the item at `index`. `index` equal to the length adds at the end. */
++  insert(index: number, values: JsonValue[], origin?: unknown): void
++  /** Removes `count` items from `index`. */
++  delete(index: number, count: number, origin?: unknown): void
++  /** Calls `listener` with the change, for local and merged changes. */
++  onChange(listener: (delta: ListDelta, origin: unknown) => void): () => void
++}
++
+ /** The change of an awareness: the client ids that came, changed and went. */
+ export interface AwarenessChange {
+   added: string[]
+diff --git a/packages/crdt/src/index.ts b/packages/crdt/src/index.ts
+index eaba313..a78e503 100644
+--- a/packages/crdt/src/index.ts
++++ b/packages/crdt/src/index.ts
+@@ -10,6 +10,8 @@ export type {
+   EngineCapabilities,
+   JsonObject,
+   JsonValue,
++  ListDelta,
++  SharedList,
+   SharedMap,
+   UndoScope,
+   Version,
+diff --git a/packages/crdt/tests/engine-suite.ts b/packages/crdt/tests/engine-suite.ts
+index 024a45e..cce1dcc 100644
+--- a/packages/crdt/tests/engine-suite.ts
++++ b/packages/crdt/tests/engine-suite.ts
+@@ -192,6 +192,114 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
+     })
+   })
+ 
++  describe('shared lists', () => {
++    if (!fixture.capabilities.sheet) {
++      it('throw a CapabilityError for sheet', () => {
++        expect(() => make().list('rows:s1')).toThrow(CapabilityError)
++      })
++      return
++    }
++
++    it('insert, read and delete values in order', () => {
++      const rows = make().list('rows:s1')
++      rows.insert(0, ['r1', 'r2', 'r3'])
++      rows.insert(2, ['r9'])
++      expect(rows.toArray()).toEqual(['r1', 'r2', 'r9', 'r3'])
++      expect(rows.get(2)).toBe('r9')
++      expect(rows.get(4)).toBeUndefined()
++      rows.delete(1, 2)
++      expect(rows.toArray()).toEqual(['r1', 'r3'])
++    })
++
++    it('keep JSON values', () => {
++      const cols = make().list('cols:s1')
++      cols.insert(0, [{ id: 'c1', width: 120 }, null, 3])
++      expect(cols.toArray()).toEqual([{ id: 'c1', width: 120 }, null, 3])
++    })
++
++    it('give the delta and the origin to onChange, for local and merged changes', () => {
++      const a = make()
++      const b = peer(a)
++      const seen: [unknown, unknown][] = []
++      b.list('rows:s1').onChange((delta, origin) => seen.push([delta, origin]))
++      b.list('rows:s1').insert(0, ['r1', 'r2'], 'me')
++      a.applyUpdate(b.encodeUpdate(a.encodeStateVector()))
++      a.list('rows:s1').delete(0, 1)
++      sync(a, b)
++      expect(seen).toEqual([
++        [[{ insert: ['r1', 'r2'] }], 'me'],
++        [[{ delete: 1 }], REMOTE],
++      ])
++    })
++
++    it('stop the listener with the returned function', () => {
++      const rows = make().list('rows:s1')
++      let calls = 0
++      const stop = rows.onChange(() => calls++)
++      rows.insert(0, ['r1'])
++      stop()
++      rows.insert(0, ['r0'])
++      expect(calls).toBe(1)
++    })
++
++    it('converge when two offline peers insert and delete at the same time', () => {
++      const a = make()
++      a.list('rows:s1').insert(0, ['r1', 'r2', 'r3'])
++      const b = peer(a)
++      a.list('rows:s1').delete(1, 1)
++      b.list('rows:s1').insert(2, ['r4'])
++      sync(a, b)
++      expect(a.list('rows:s1').toArray()).toEqual(b.list('rows:s1').toArray())
++      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r4', 'r3'])
++    })
++
++    it('converge through a pipe', () => {
++      const a = make()
++      const b = peer(a)
++      pipe(a, b)
++      a.list('rows:s1').insert(0, ['r1'])
++      b.list('rows:s1').insert(1, ['r2'])
++      expect(b.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
++      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
++    })
++
++    it('keep the list in a snapshot', () => {
++      const a = make()
++      a.list('rows:s1').insert(0, ['r1', 'r2'])
++      expect(peer(a).list('rows:s1').toArray()).toEqual(['r1', 'r2'])
++    })
++
++    if (fixture.capabilities.undo) {
++      it('undo the list changes of the local origin only', () => {
++        const a = make()
++        const b = peer(a)
++        pipe(a, b)
++        const mine = a.undoScope?.('me')
++        if (!mine) throw new Error('No undo scope.')
++        a.list('rows:s1').insert(0, ['mine'], 'me')
++        b.list('rows:s1').insert(1, ['theirs'])
++        expect(mine.undo()).toBe(true)
++        expect(a.list('rows:s1').toArray()).toEqual(['theirs'])
++        expect(b.list('rows:s1').toArray()).toEqual(['theirs'])
++        expect(mine.redo()).toBe(true)
++        expect(b.list('rows:s1').toArray()).toEqual(['mine', 'theirs'])
++        mine.destroy()
++      })
++    }
++
++    if (fixture.capabilities.history) {
++      it('restore a list from a version', () => {
++        const a = make()
++        a.list('rows:s1').insert(0, ['r1', 'r2'])
++        const v1 = a.versions?.create()
++        if (!v1) throw new Error('No version.')
++        a.list('rows:s1').delete(0, 2)
++        a.versions?.restore(v1.id)
++        expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
++      })
++    }
++  })
++
+   describe('awareness', () => {
+     it('sends the local state and applies remote states', () => {
+       const a = make()
+diff --git a/packages/tiptap/tests/yjs.test.ts b/packages/tiptap/tests/yjs.test.ts
+index 6eb1399..113cbbd 100644
+--- a/packages/tiptap/tests/yjs.test.ts
++++ b/packages/tiptap/tests/yjs.test.ts
+@@ -440,6 +440,7 @@ describe('capabilities', () => {
+         undo: false,
+         history: false,
+         commentAnchors: false,
++        sheet: false,
+       },
+       create: () => Object.assign(yjs.create(), { engine }),
+       load: bytes => Object.assign(yjs.load(bytes), { engine }),
+-- 
+2.43.0
+
