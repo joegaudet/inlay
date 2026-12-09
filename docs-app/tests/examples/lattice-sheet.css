@@ -1,5 +1,5 @@
 /* The styles of a Lattice sheet, for the demo and the story: a copy of the tokens, grid, editing
- * and sheet files of `@ember-lattice/theme` 1.2. shortcut: a copy, until the app can install
+ * and sheet files of `@ember-lattice/theme` 1.4. shortcut: a copy, until the app can install
  * `@ember-lattice/theme`; then import `@ember-lattice/theme` in place of this file. */
 /* The lattice layer comes after the joinery layer, also when the app loads this file first. */
 @layer joinery, lattice;
@@ -244,8 +244,33 @@
     background: linear-gradient(var(--lt-resize-handle), var(--lt-resize-handle)) center / 2px 100%
       no-repeat;
   }
-  :where(.lt-header-cell:hover > .lt-resize-handle, .lt-resize-handle:focus-visible) {
+  :where(
+    .lt-header-cell:hover > .lt-resize-handle,
+    .lt-resize-handle:focus-visible,
+    .lt-cell:hover > .lt-row-resize-handle,
+    .lt-row-resize-handle:focus-visible
+  ) {
     opacity: 1;
+  }
+
+  /* The row separator: on the bottom edge of the row header cell. */
+  :where(.lt-cell:not([data-pinned]):has(> .lt-row-resize-handle)) {
+    position: relative;
+  }
+  :where(.lt-row-resize-handle) {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 6px;
+    cursor: row-resize;
+    touch-action: none;
+    opacity: 0;
+    background: linear-gradient(var(--lt-resize-handle), var(--lt-resize-handle)) center / 100% 2px
+      no-repeat;
+  }
+  :where(.lt-row-resize-handle:focus-visible) {
+    outline: 2px solid var(--lt-focus-ring);
+    outline-offset: -2px;
   }
   :where(.lt-resize-handle:focus-visible) {
     outline: 2px solid var(--lt-focus-ring);
@@ -486,7 +511,7 @@
 
   /* Forced colors: the system colors keep focus, selection and borders visible. */
   @media (forced-colors: active) {
-    :where(.lt-cell, .lt-header-cell, .lt-resize-handle):focus-visible {
+    :where(.lt-cell, .lt-header-cell, .lt-resize-handle, .lt-row-resize-handle):focus-visible {
       outline: 2px solid CanvasText;
     }
     :where(.lt-body .lt-row[aria-selected='true']) > :where(.lt-cell) {

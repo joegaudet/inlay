@@ -7,6 +7,7 @@
 //
 // `sheetCollab` implements the `SheetCollab` of `@ember-lattice/sheet` 1.2.0. The types here are
 // structural, so this entry has no runtime dependency on Lattice.
+import { fitSize } from '@ember-lattice/sheet'
 import { Records, views } from '@inlay-ts/core'
 import type {
   JsonObject,
@@ -119,6 +120,8 @@ export type SheetWireOp =
   | { type: 'renameSheet'; id: string; name: string }
   | { type: 'setNote'; sheet: string; row: string; col: string; note: string | null }
   | { type: 'freeze'; sheet: string; rows: number; cols: number }
+  | { type: 'resizeCols'; sheet: string; sizes: Record<string, number | null> }
+  | { type: 'resizeRows'; sheet: string; sizes: Record<string, number | null> }
 
 /** The stored fields of one cell. `style` is the id of a style of the workbook. */
 export interface SheetCell {
@@ -138,6 +141,10 @@ export interface SheetData {
   cells: (SheetCell & { row: string; col: string })[]
   frozen: { rows: number; cols: number }
   merges: Area[]
+  /** The width of each column that does not have the default width, in px. */
+  colSizes?: Record<string, number>
+  /** The height of each row that does not have the default height, in px. */
+  rowSizes?: Record<string, number>
 }
 
 /** A workbook as `Workbook.load` of Lattice reads it (`WorkbookDoc`). */
@@ -155,6 +162,8 @@ export interface SheetModel {
   readonly cols: readonly string[]
   readonly frozen: { rows: number; cols: number }
   readonly merges: readonly Area[]
+  readonly colSizes: Readonly<Record<string, number>>
+  readonly rowSizes: Readonly<Record<string, number>>
   cell(row: string, col: string): SheetCell | undefined
   cellsOf(range: RangeRef): Iterable<[string, string]>
 }
@@ -184,7 +193,8 @@ export interface SheetCollab {
   readonly peers: SheetPeer[]
   onPresence: ((peers: SheetPeer[]) => void) | undefined
   onRemote: ((ops: SheetWireOp[]) => void) | undefined
-  apply(ops: SheetWireOp[]): Promise<void>
+  /** Applies in a row with the same `group` are one undo step (one resize drag of Lattice). */
+  apply(ops: SheetWireOp[], options?: { group?: string }): Promise<void>
   undo(): Promise<SheetWireOp[]>
   redo(): Promise<SheetWireOp[]>
   setPresence(state: { cursor: CellRef | null; selection: RangeRef | null }): void
@@ -219,6 +229,10 @@ const axisId = (sheet: string, axis: Axis) => JSON.stringify([axis, sheet])
 const lineId = (sheet: string, axis: Axis, id: string) => JSON.stringify([axis, sheet, id])
 const cellKey = (sheet: string, row: string, col: string) => JSON.stringify([sheet, row, col])
 const frozenKey = (sheet: string) => JSON.stringify(['frozen', sheet])
+const sizeKey = (sheet: string, axis: Axis, id: string) => JSON.stringify(['size', sheet, axis, id])
+/** The axis of a resize op. */
+const sizeAxis = (type: 'resizeCols' | 'resizeRows'): Axis =>
+  type === 'resizeCols' ? 'cols' : 'rows'
 const nameKey = (name: string) => JSON.stringify(['name', name])
 const mergeKey = (sheet: string, area: Area) =>
   JSON.stringify(['merge', sheet, area.start.row, area.start.col, area.end.row, area.end.col])
@@ -377,6 +391,12 @@ export function writeSheetOps(
       case 'freeze':
         put(map(SETTINGS), frozenKey(op.sheet), { rows: op.rows, cols: op.cols }, origin)
         break
+      case 'resizeCols':
+      case 'resizeRows':
+        // Each line has its own key: two people that resize two lines both keep their size.
+        for (const [id, size] of Object.entries(op.sizes))
+          put(map(SETTINGS), sizeKey(op.sheet, sizeAxis(op.type), id), size, origin)
+        break
       case 'setName':
         put(map(SETTINGS), nameKey(op.name), op.ref, origin)
         break
@@ -431,11 +451,25 @@ const validName = (name: string) => NAME.test(name) && !REFERENCE.test(name)
 
 const clamp = (value: number, max: number) => Math.max(0, Math.min(max, Math.trunc(value)))
 
+/** A size that a peer can store. `fitSize` of Lattice puts it in the limits of its grid. */
+const isSize = (value: JsonValue | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/** The sizes of the lines in `ids`, or undefined when there is none. */
+function sizesOf(
+  sizes: Record<string, number> | undefined,
+  ids: ReadonlySet<string>,
+): Record<string, number> | undefined {
+  const kept = Object.entries(sizes ?? {}).filter(([id]) => ids.has(id))
+  return kept.length ? Object.fromEntries(kept) : undefined
+}
+
 /** The frozen panes, the names and the merges in `sheet:settings`. */
 function readSettings(handle: KindHandle) {
   const frozen = new Map<string, { rows: number; cols: number }>()
   const names = new Map<string, string>()
   const merges = new Map<string, Area[]>()
+  const sizes = new Map<string, Record<Axis, Record<string, number>>>()
   for (const [key, value] of handle.map(SETTINGS).entries()) {
     const parts = parseKey(key)
     if (!parts) continue
@@ -443,6 +477,13 @@ function readSettings(handle: KindHandle) {
     if (what === 'frozen' && a !== undefined && isObject(value)) {
       const { rows, cols } = value
       if (typeof rows === 'number' && typeof cols === 'number') frozen.set(a, { rows, cols })
+    } else if (what === 'size' && a !== undefined && rest.length === 2 && isSize(value)) {
+      const [axis, id = ''] = rest
+      if (axis !== 'rows' && axis !== 'cols') continue
+      const sheet = sizes.get(a) ?? { rows: {}, cols: {} }
+      // The limits of Lattice: the workbook keeps the same size, so no diff sends it again.
+      sheet[axis][id] = fitSize(axis === 'cols' ? 'col' : 'row', value)
+      sizes.set(a, sheet)
     } else if (what === 'name' && a !== undefined && typeof value === 'string') {
       names.set(a, value)
     } else if (what === 'merge' && a !== undefined && value === true && rest.length === 4) {
@@ -460,7 +501,7 @@ function readSettings(handle: KindHandle) {
     if (ref !== undefined && validName(name) && !unique.has(name.toLowerCase()))
       unique.set(name.toLowerCase(), [name, ref])
   }
-  return { frozen, names: new Map(unique.values()), merges }
+  return { frozen, names: new Map(unique.values()), merges, sizes }
 }
 
 /**
@@ -510,8 +551,13 @@ export function readSheet(handle: KindHandle): SheetDoc {
       [area.start.row, area.end.row].every(id => rows.has(id)) &&
       [area.start.col, area.end.col].every(id => cols.has(id))
     const frozen = settings.frozen.get(sheet.id) ?? { rows: 0, cols: 0 }
+    const sizes = settings.sizes.get(sheet.id)
+    const colSizes = sizesOf(sizes?.cols, cols)
+    const rowSizes = sizesOf(sizes?.rows, rows)
     return {
       ...sheet,
+      ...(colSizes && { colSizes }),
+      ...(rowSizes && { rowSizes }),
       cells,
       frozen: {
         rows: clamp(frozen.rows, sheet.rows.length),
@@ -542,6 +588,12 @@ function fits(book: SheetBook, op: SheetWireOp): SheetWireOp | null {
       return has(sheet(op.sheet), op.row, op.col) ? op : null
     case 'freeze':
       return sheet(op.sheet) ? op : null
+    case 'resizeCols':
+    case 'resizeRows': {
+      const ids = sheet(op.sheet)?.[sizeAxis(op.type)]
+      const live = Object.entries(op.sizes).filter(([id]) => ids?.includes(id))
+      return live.length ? { ...op, sizes: Object.fromEntries(live) } : null
+    }
     case 'insertRows':
     case 'insertCols': {
       const s = sheet(op.sheet)
@@ -584,6 +636,13 @@ function inverseOf(book: SheetBook, op: SheetWireOp): SheetWireOp[] {
       return [{ ...op, note: book.sheet(op.sheet).cell(op.row, op.col)?.note ?? null }]
     case 'freeze':
       return [{ type: 'freeze', sheet: op.sheet, ...book.sheet(op.sheet).frozen }]
+    case 'resizeCols':
+    case 'resizeRows': {
+      const model = book.sheet(op.sheet)
+      const now = op.type === 'resizeCols' ? model.colSizes : model.rowSizes
+      const sizes = Object.fromEntries(Object.keys(op.sizes).map(id => [id, now[id] ?? null]))
+      return [{ type: op.type, sheet: op.sheet, sizes }]
+    }
     case 'setCell': {
       const cell = book.sheet(op.sheet).cell(op.row, op.col)
       const back: SheetWireOp = { type: 'setCell', sheet: op.sheet, row: op.row, col: op.col }
@@ -741,6 +800,15 @@ function remoteOps(
         }
       }
     }
+    for (const type of ['resizeCols', 'resizeRows'] as const) {
+      const now = (type === 'resizeCols' ? model?.colSizes : model?.rowSizes) ?? {}
+      const next = (type === 'resizeCols' ? sheet.colSizes : sheet.rowSizes) ?? {}
+      const sizes: Record<string, number | null> = {}
+      for (const id of new Set([...Object.keys(now), ...Object.keys(next)])) {
+        if (now[id] !== next[id]) sizes[id] = next[id] ?? null
+      }
+      if (Object.keys(sizes).length) settings.push({ type, sheet: sheet.id, sizes })
+    }
     const frozen = model?.frozen ?? { rows: 0, cols: 0 }
     if (!sameJson(frozen, sheet.frozen))
       settings.push({ type: 'freeze', sheet: sheet.id, ...sheet.frozen })
@@ -842,6 +910,8 @@ export function sheetCollab(
   let queue: Promise<unknown> = Promise.resolve()
   let changed = new Map<string, Set<CellMap>>()
   let scheduled = false
+  /** The group of the last apply: Lattice gives each op of one resize drag the same group. */
+  let group: string | undefined
   let me: Pick<SheetPeer, 'cursor' | 'selection' | 'editing'> = {
     cursor: null,
     selection: null,
@@ -889,6 +959,7 @@ export function sheetCollab(
 
   function step(from: SheetWireOp[][], to: SheetWireOp[][]): Promise<SheetWireOp[]> {
     return serial(async () => {
+      group = undefined
       while (from.length) {
         const ops = from.pop()
         if (!ops?.length) continue
@@ -976,9 +1047,14 @@ export function sheetCollab(
     peers: readPeers(),
     onPresence: undefined,
     onRemote: undefined,
-    apply: ops =>
+    apply: (ops, options = {}) =>
       serial(async () => {
-        if ((await local(ops, undoStack)).length) redoStack.length = 0
+        // A later apply of a group keeps the undo step of its first apply, with the old size.
+        const same = options.group !== undefined && options.group === group
+        const applied = await local(ops, same ? [] : undoStack)
+        if (!applied.length) return
+        redoStack.length = 0
+        group = options.group
       }),
     undo: () => step(undoStack, redoStack),
     redo: () => step(redoStack, undoStack),

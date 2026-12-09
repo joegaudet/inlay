@@ -9,6 +9,8 @@ A sheet document keeps the sheets, the cells and the formulas of a Lattice sheet
   and the style. When two people write two fields of one cell, both fields stay. When they write
   the same field, the last write wins.
 - The frozen panes, the names and the merged cells are keys of `sheet:settings`.
+- The width of each column and the height of each row are keys of `sheet:settings`. A peer sees
+  a resize while the drag goes on. Undo goes back to the size before the drag.
 - A cell of a deleted row or column does not show.
 
 ## Make a sheet

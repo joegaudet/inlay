@@ -28,12 +28,21 @@ documents, so the client part of sheets moves here. The Lattice sheet (`@ember-l
     `sheet:notes`, `sheet:formats` and `sheet:styles`. The key is `[sheet, row, col]` as JSON. Two
     people who write two fields of one cell keep both. For one field, the last write wins.
   - The frozen panes, the names and the merges are keys of `sheet:settings`.
+  - The width of each column and the height of each row (I23) are keys of `sheet:settings`:
+    `['size', sheet, 'cols' or 'rows', id]`. Each line has its own key, so two people who resize
+    two columns both keep their size. For one line, the last write wins. `readSheet` gives only
+    the sizes that are not the default (`colSizes` and `rowSizes`).
   - `readSheet` skips a cell, a merge or a frozen pane of a row, a column or a sheet that is not
     there. A delete and an edit at the same time converge.
 - **The collab.** `sheetCollab(handle, workbook)`:
   - A local op must fit the workbook (the rules of `CollabSession` of Lattice). The collab
     applies it to the workbook and writes it to the document. Undo and redo apply the inverse ops.
     A delete of rows, columns or a sheet has no inverse, as in `CollabSession`.
+  - Lattice sends a resize while the drag goes on, about ten times each second, so the peer sees
+    the size change before the drag ends. Lattice gives each op of one drag the same `group`
+    (`apply(ops, { group })`): applies in a row with one group are one undo step, which goes back
+    to the size before the drag. `readSheet` puts each size in the limits of Lattice (`fitSize`),
+    so the workbook and the document keep the same size.
   - A remote change gives ops to the workbook and to `onRemote`: the sheets, the rows, the
     columns and the settings that differ, and the cells of the keys that changed. The collab does
     not compare the other cells, because `Workbook.apply` changes them itself (a deleted row
