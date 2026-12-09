@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { PgQueryable, PgRow } from '@dovetail-ts/server/postgres'
+import { MemoryDocPersistence } from '@dovetail-ts/server'
 import { DOC, ROOM, Rooms } from '../src/rooms.ts'
+import { LimitedDocs } from '../src/docs.ts'
 import { HOUR, clock, database, storeUpdate, updates } from './helpers.ts'
 
 describe('room names', () => {
@@ -90,5 +92,76 @@ describe('Rooms', () => {
     assert.equal(await rooms.purgeOld(), 1)
     assert.equal(await updates(db, 'inlay-demo:old-room'), 0)
     assert.equal(await updates(db, 'inlay-demo:new-room'), 1)
+  })
+
+  it('refuses a new room when the rooms of the last 24 hours reach the limit', async () => {
+    const db = await database()
+    const time = clock()
+    const rooms = new Rooms(db, time.now, { maxRooms: 2 })
+    assert.equal(await rooms.allow('inlay-demo:room-one'), true)
+    assert.equal(await rooms.allow('inlay-demo:room-two'), true)
+    assert.equal(await rooms.allow('inlay-demo:room-three'), false)
+    // A second instance counts in the database too.
+    assert.equal(
+      await new Rooms(db, time.now, { maxRooms: 2 }).allow('inlay-demo:room-four'),
+      false,
+    )
+    // A room that is there stays open.
+    assert.equal(await new Rooms(db, time.now, { maxRooms: 2 }).allow('inlay-demo:room-one'), true)
+    // After 24 hours, the old rooms do not count.
+    time.advance(24 * HOUR)
+    assert.equal(await rooms.allow('inlay-demo:room-five'), true)
+  })
+
+  it('the purge deletes the rows of the rooms older than 48 hours', async () => {
+    const db = await database()
+    const time = clock()
+    const rooms = new Rooms(db, time.now)
+    await rooms.allow('inlay-demo:old-room')
+    time.advance(48 * HOUR)
+    await rooms.purgeOld()
+    const { rows } = await db.query('select room from inlay_relay_rooms')
+    assert.deepEqual(rows, [])
+  })
+
+  it('forgets a room in memory when its last member goes', async () => {
+    const db = await database()
+    const rooms = new Rooms(db)
+    await rooms.allow('inlay-demo:abcd1234')
+    rooms.enter('inlay-demo:abcd1234')
+    rooms.enter('inlay-demo:abcd1234')
+    rooms.leave('inlay-demo:abcd1234')
+    assert.equal(rooms.size, 1)
+    rooms.leave('inlay-demo:abcd1234')
+    assert.equal(rooms.size, 0)
+  })
+})
+
+describe('LimitedDocs', () => {
+  it('counts the documents of a room in the database, also the documents of a second instance', async () => {
+    const db = await database()
+    const store = new MemoryDocPersistence()
+    const one = new LimitedDocs(store, db, 4)
+    const two = new LimitedDocs(store, db, 4)
+    const room = 'inlay-demo:abcd1234'
+    for (const doc of ['a', 'b']) {
+      await one.append(room, doc, 'AAAA')
+      await storeUpdate(db, room, doc)
+    }
+    for (const doc of ['c', 'd']) {
+      await two.append(room, doc, 'AAAA')
+      await storeUpdate(db, room, doc)
+    }
+    await assert.rejects(one.append(room, 'e', 'AAAA'))
+    await one.append(room, 'a', 'AAAA')
+  })
+
+  it('forgets the documents of a room in memory', async () => {
+    const db = await database()
+    const docs = new LimitedDocs(new MemoryDocPersistence(), db, 4)
+    await docs.append('inlay-demo:abcd1234', 'a', 'AAAA')
+    assert.equal(docs.size, 1)
+    docs.forget('inlay-demo:abcd1234')
+    assert.equal(docs.size, 0)
   })
 })

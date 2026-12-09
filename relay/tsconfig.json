@@ -7,5 +7,5 @@
     "types": ["node"],
     "declaration": false
   },
-  "include": ["src", "api", "tests"]
+  "include": ["src", "api", "scripts", "tests"]
 }
