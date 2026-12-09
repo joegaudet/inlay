@@ -1,7 +1,6 @@
 {
   "name": "@inlay-ts/codemirror",
   "version": "0.0.0",
-  "private": true,
   "description": "Co-edited code in CodeMirror on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -38,8 +37,29 @@
     "build": "tsc --build && tsup",
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
+  "dependencies": {
+    "y-codemirror.next": "^0.3.6"
+  },
+  "peerDependencies": {
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.38.0",
+    "@dovetail-ts/crdt": "^2.0.0",
+    "@dovetail-ts/crdt-yjs": "^2.0.0",
+    "yjs": "^13.6.0"
+  },
   "devDependencies": {
-    "tsup": "^8.5.1"
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@dovetail-ts/crdt": "^2.0.0",
+    "@dovetail-ts/crdt-automerge": "^2.0.0",
+    "@dovetail-ts/crdt-loro": "^2.0.0",
+    "@dovetail-ts/crdt-yjs": "^2.0.0",
+    "@inlay-ts/conformance": "workspace:*",
+    "tsup": "^8.5.1",
+    "yjs": "^13.6.33"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=22.12.0"

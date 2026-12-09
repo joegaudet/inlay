@@ -20,6 +20,11 @@
     "@babel/plugin-transform-runtime": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@dovetail-ts/crdt": "^2.0.0",
+    "@dovetail-ts/crdt-loro": "^2.0.0",
+    "@dovetail-ts/crdt-yjs": "^2.0.0",
     "@ember-joinery/ember": "^1.0.1",
     "@ember-joinery/primitives": "^1.0.1",
     "@ember/app-tsconfig": "^2.0.0",
@@ -40,6 +45,8 @@
     "@harnessed-ts/ember": "^0.11.0",
     "@harnessed-ts/qunit": "^0.11.0",
     "@harnessed-ts/should": "^0.11.0",
+    "@inlay-ts/codemirror": "workspace:*",
+    "@inlay-ts/conformance": "workspace:*",
     "@inlay-ts/core": "workspace:*",
     "@inlay-ts/ember": "workspace:*",
     "@inlay-ts/test-support": "workspace:*",
@@ -67,6 +74,7 @@
     "qunit-dom": "^3.6.0",
     "testem": "^3.21.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "yjs": "^13.6.33"
   }
 }
