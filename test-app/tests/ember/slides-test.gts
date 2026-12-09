@@ -4,6 +4,7 @@ import { render, settled } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { Slides } from '@inlay-ts/ember'
 import { MemoryAwareness, MemoryMap, records } from '@inlay-ts/core'
+import { testId } from '@harnessed-ts/core'
 import { SlidesHarness } from '@inlay-ts/test-support'
 
 const ben = { id: 'ben', name: 'Ben', color: '#b91c1c' }
@@ -96,5 +97,29 @@ module('Ember | <Inlay::Slides>', function (hooks) {
     await view.current.should.equal('Intro')
     await view.unfollow()
     await view.state.should.equal('idle')
+  })
+
+  test('writes its slide when it renders, and a follower writes the followed slide (review 10)', async function () {
+    const { slides, awareness: ana } = deck('Intro', 'Plan', 'Ship')
+    ana.peer('c2', { user: ben, view: { slide: 'ship' } })
+    // Chi sees the state of Ana, so Chi can follow Ana.
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    ana.onChange(() => chi.peer('ana', ana.getStates().get(ana.clientId)!))
+    await render(
+      <template>
+        <Slides @slides={{slides}} @label="Ana" @awareness={{ana}} data-test-ana />
+        <Slides @slides={{slides}} @label="Chi" @awareness={{chi}} data-test-chi />
+      </template>,
+    )
+    const anaDeck = SlidesHarness.at(ember(), testId('ana'))
+    const chiDeck = SlidesHarness.at(ember(), testId('chi'))
+    await chiDeck.people.should.deep.equal(['Ana'])
+    await chiDeck.follow('Ana')
+    await chiDeck.current.should.equal('Intro')
+    await anaDeck.follow('Ben')
+    await chiDeck.current.should.equal('Ship')
+    ana.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await settled()
+    await chiDeck.current.should.equal('Plan')
   })
 })

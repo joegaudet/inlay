@@ -63,8 +63,15 @@ export interface SplineChanges {
 }
 
 export interface SplineSyncOptions {
-  /** The origin of each local write, for example the undo scope of the person. */
+  /**
+   * The origin of each local write, for example the undo scope of the person. The default is an
+   * origin of this binding, so its own writes do not come back as remote changes.
+   */
   origin?: unknown
+  /** The node types of the app, more than the built-in types of Spline. */
+  nodeTypes?: readonly string[]
+  /** The edge types of the app, more than the built-in types of Spline. */
+  edgeTypes?: readonly string[]
   /** The awareness of the document. Selections go here, never to the document. */
   awareness?: PresenceAwareness
 }
@@ -101,13 +108,63 @@ function pick(element: Element, item: object): JsonObject {
   return out
 }
 
-/** The Spline element of a record: the record without `element`, `rank` and `parent`. */
-function elementOf(record: DocRecord): WhiteboardNode | WhiteboardEdge {
-  const { element: _element, rank: _rank, parent: _parent, ...item } = record
-  return item as unknown as WhiteboardNode | WhiteboardEdge
-}
+/** The built-in node and edge types of Spline (`BUILT_IN_NODES`, `BUILT_IN_EDGES`). */
+const NODE_TYPES = ['default', 'input', 'output', 'group']
+const EDGE_TYPES = ['default', 'straight', 'step', 'smoothstep']
 
-const isElement = (element: Element) => (record: DocRecord) => record['element'] === element
+const finite = (value: JsonValue | undefined): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+const plain = (value: JsonValue | undefined): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The Spline element of a record, or null when the record is not a valid element. A record from
+ * a peer is not trusted: Spline puts sizes into a style and looks up the type as a component, so
+ * the element gets only the known fields, each with a type check. Other fields stay out.
+ */
+function readElement(
+  record: DocRecord,
+  types: Record<Element, readonly string[]>,
+): WhiteboardNode | WhiteboardEdge | null {
+  const element = record['element']
+  if (element !== 'node' && element !== 'edge') return null
+  const type = record['type']
+  if (type !== undefined && !(typeof type === 'string' && types[element].includes(type))) {
+    return null
+  }
+  const optional = (out: JsonObject, field: string, ok: (value: JsonValue) => boolean) => {
+    const value = record[field]
+    if (value === undefined) return true
+    if (!ok(value)) return false
+    out[field] = value
+    return true
+  }
+  if (element === 'node') {
+    const { position, data } = record
+    if (!plain(position) || !finite(position['x']) || !finite(position['y'])) return null
+    if (!plain(data)) return null
+    const out: JsonObject = {
+      id: record.id,
+      position: { x: position['x'], y: position['y'] },
+      data,
+    }
+    const size = (value: JsonValue) => finite(value) && value >= 0
+    if (!optional(out, 'type', () => true)) return null
+    if (!optional(out, 'width', size) || !optional(out, 'height', size)) return null
+    return out as unknown as WhiteboardNode
+  }
+  const { source, target } = record
+  if (typeof source !== 'string' || typeof target !== 'string') return null
+  const out: JsonObject = { id: record.id, source, target }
+  const handle = (value: JsonValue) => value === null || typeof value === 'string'
+  const ok =
+    optional(out, 'type', () => true) &&
+    optional(out, 'sourceHandle', handle) &&
+    optional(out, 'targetHandle', handle) &&
+    optional(out, 'label', value => typeof value === 'string') &&
+    optional(out, 'data', plain)
+  return ok ? (out as unknown as WhiteboardEdge) : null
+}
 
 /**
  * Binds the whiteboard records `board` (`openDoc(handle, 'whiteboard')`) to a Spline `<Flow>`.
@@ -115,11 +172,25 @@ const isElement = (element: Element) => (record: DocRecord) => record['element']
  * document only when the user resizes the node; Spline measures each node at each render.
  */
 export function splineSync(board: Records, options: SplineSyncOptions = {}): SplineSync {
-  const { origin, awareness } = options
+  const { awareness } = options
+  const origin = options.origin ?? Symbol('splineSync')
+  const types: Record<Element, readonly string[]> = {
+    node: [...NODE_TYPES, ...(options.nodeTypes ?? [])],
+    edge: [...EDGE_TYPES, ...(options.edgeTypes ?? [])],
+  }
+  const read = (record: DocRecord) => readElement(record, types)
+  const elements = (element: Element) =>
+    board
+      .children(null)
+      .filter(record => record['element'] === element)
+      .flatMap(record => read(record) ?? [])
   const selected = new Set<string>()
   const listeners = new Set<(changes: SplineChanges) => void>()
+  /** The kind of each valid element that Spline has. */
   const known = new Map<string, Element>()
-  for (const record of board.all()) known.set(record.id, record['element'] as Element)
+  for (const record of board.all()) {
+    if (read(record)) known.set(record.id, record['element'] as Element)
+  }
 
   const select = (id: string, on: boolean) => {
     if (on) selected.add(id)
@@ -166,23 +237,24 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     const edges: SplineChanges['edges'] = []
     for (const id of ids) {
       const record = board.get(id)
+      const item = record ? read(record) : null
       const before = known.get(id)
-      if (record) known.set(id, record['element'] as Element)
+      if (item) known.set(id, record!['element'] as Element)
       else known.delete(id)
-      if (from === origin && origin !== undefined) continue
-      const element = (record?.['element'] as Element | undefined) ?? before
+      if (from === origin) continue
+      const element = item ? (record!['element'] as Element) : before
       if (!element) continue
       const out = (element === 'node' ? nodes : edges) as SplineChanges['nodes' | 'edges']
-      if (!record) out.push({ type: 'remove', id })
-      else out.push({ type: before ? 'replace' : 'add', id, item: elementOf(record) } as never)
+      if (!item) out.push({ type: 'remove', id })
+      else out.push({ type: before ? 'replace' : 'add', id, item } as never)
     }
     if (nodes.length || edges.length) for (const listener of listeners) listener({ nodes, edges })
   })
 
   return {
     board,
-    nodes: () => board.children(null).filter(isElement('node')).map(elementOf) as WhiteboardNode[],
-    edges: () => board.children(null).filter(isElement('edge')).map(elementOf) as WhiteboardEdge[],
+    nodes: () => elements('node') as WhiteboardNode[],
+    edges: () => elements('edge') as WhiteboardEdge[],
     onNodesChange(changes) {
       for (const change of changes) {
         if (common('node', change)) continue
@@ -294,11 +366,17 @@ export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown):
   const { nodes = [], edges = [] } = file as Record<string, unknown>
   if (!Array.isArray(nodes) || !Array.isArray(edges)) fail('nodes and edges must be arrays')
   const ids = new Set<string>()
+  const add = (id: string, what: string) => {
+    if (ids.has(id)) fail(`the id "${id}" of ${what} is in the file two times`)
+    ids.add(id)
+  }
+  const nodeIds = new Set<string>()
   const newNodes = (nodes as unknown[]).map((node, i) => {
     if (!isObject(node) || !isString(node['id']) || !isString(node['type'])) fail(`node ${i}`)
     const n = node as Record<string, unknown>
     if (!['x', 'y', 'width', 'height'].every(key => isNumber(n[key]))) fail(`node ${i} size`)
-    ids.add(n['id'] as string)
+    add(n['id'] as string, `node ${i}`)
+    nodeIds.add(n['id'] as string)
     const text = [n['text'], n['label'], n['file'], n['url']].find(isString) ?? ''
     return {
       id: n['id'] as string,
@@ -312,7 +390,8 @@ export function fromJsonCanvas(board: Records, file: unknown, origin?: unknown):
   const newEdges = (edges as unknown[]).map((edge, i) => {
     if (!isObject(edge) || !isString(edge['id'])) fail(`edge ${i}`)
     const e = edge as Record<string, unknown>
-    if (!ids.has(e['fromNode'] as string) || !ids.has(e['toNode'] as string)) {
+    add(e['id'] as string, `edge ${i}`)
+    if (!nodeIds.has(e['fromNode'] as string) || !nodeIds.has(e['toNode'] as string)) {
       fail(`edge ${i} joins a node that is not in the file`)
     }
     const out: JsonObject = {

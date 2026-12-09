@@ -70,4 +70,16 @@ module('Ember | <Inlay::PresenceRing>', function (hooks) {
     )
     await new PresenceRingHarness(ember()).names.should.deep.equal(['Ben'])
   })
+
+  test('with @kind, shows only the selections of that kind (review 12)', async function () {
+    const awareness = new MemoryAwareness(ana)
+    awareness.peer('c2', { user: ben, selection: { kind: 'board', ids: ['item-1'] } })
+    awareness.peer('c3', { user: chi, selection: { kind: 'outline', ids: ['item-1'] } })
+    await render(
+      <template>
+        <PresenceRing @awareness={{awareness}} @target="item-1" @kind="outline">Plan</PresenceRing>
+      </template>,
+    )
+    await new PresenceRingHarness(ember()).names.should.deep.equal(['Chi'])
+  })
 })

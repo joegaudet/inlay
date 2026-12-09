@@ -1,7 +1,7 @@
 // The kind registry on each engine (FR-1): `createDoc` writes the kind into `inlay:meta`, and
 // `openDoc` checks it.
 import { afterEach, describe, expect, it } from 'vitest'
-import { CapabilityError, createDoc, KindError, META, openDoc, Records } from '@inlay-ts/core'
+import { CapabilityError, createDoc, KindError, META, openDoc } from '@inlay-ts/core'
 import type { DocEngine, DocHandle } from '@dovetail-ts/crdt'
 import { sync } from '../src/index.ts'
 
@@ -28,7 +28,9 @@ export function kindsSuite(engine: () => DocEngine): void {
       const b = make()
       sync(a, b)
       expect(b.map(META).get('kind')).toBe('board')
-      expect(openDoc(b, 'board')).toBeInstanceOf(Records)
+      // The board is the map of its cards, for `board()` of `@inlay-ts/lattice`.
+      openDoc(b, 'board').set('c1', { id: 'c1', rank: 'V' })
+      expect(b.map('records:board').get('c1')).toEqual({ id: 'c1', rank: 'V' })
     })
 
     it('refuse to open a document of a different kind, with both kinds (FR-1)', () => {

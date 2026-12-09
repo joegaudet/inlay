@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { createDoc, META, MemoryMap, openDoc, Records } from '../src/index.ts'
+import type { KindHandle, RecordMap } from '../src/index.ts'
+
+function memoryHandle(capabilities: object = {}): KindHandle & { maps: Map<string, RecordMap> } {
+  const maps = new Map<string, RecordMap>()
+  return {
+    maps,
+    engine: { name: 'memory', capabilities },
+    map(name: string): RecordMap {
+      const map = maps.get(name) ?? new MemoryMap()
+      maps.set(name, map)
+      return map
+    },
+  }
+}
+
+describe('kinds', () => {
+  it('give the board the map of its cards, and the form the map `answers` (review 7)', () => {
+    const handle = memoryHandle()
+    expect(createDoc(handle, 'board')).toBe(handle.map('records:board'))
+    const form = memoryHandle()
+    expect(createDoc(form, 'form')).toBe(form.map('answers'))
+    expect(openDoc(form, 'form')).toBe(form.map('answers'))
+    expect(openDoc(handle, 'board')).not.toBeInstanceOf(Records)
+  })
+
+  it('never lower the version of a document that exists (review 8)', () => {
+    const handle = memoryHandle()
+    createDoc(handle, 'outline')
+    handle.map(META).set('version', 0.5)
+    handle.map(META).set('version', 1)
+    const writes: string[][] = []
+    handle.map(META).onChange(keys => writes.push(keys))
+    createDoc(handle, 'outline')
+    expect(writes).toEqual([])
+    expect(handle.map(META).get('version')).toBe(1)
+  })
+
+  it('do not change the version of a newer document, and refuse it (review 8)', () => {
+    const handle = memoryHandle()
+    createDoc(handle, 'outline')
+    handle.map(META).set('version', 7)
+    expect(() => createDoc(handle, 'outline')).toThrow(/version 7/)
+    expect(handle.map(META).get('version')).toBe(7)
+  })
+})

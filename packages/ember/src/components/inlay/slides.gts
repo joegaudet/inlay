@@ -1,5 +1,5 @@
 import Component from '@glimmer/component'
-import { tracked } from '@glimmer/tracking'
+import { cached, tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
 import { fn } from '@ember/helper'
 import { on } from '@ember/modifier'
@@ -48,21 +48,29 @@ export default class Slides extends Component<SlidesSignature> {
   /** The id of the slide that the user chose. */
   @tracked private chosen: string | null = null
   readonly machine: FollowMachine
+  /** The slide of the last write of the local view, so a write happens only on a change. */
+  #written: string | null = null
 
   constructor(owner: Owner, args: SlidesSignature['Args']) {
     super(owner, args)
     this.machine = args.follow ?? new FollowMachine()
+    // Write the slide at once, so a person can follow a presenter who did not click yet. This
+    // runs before the listener below, so it does not change the state of this render.
+    const first = args.slides.children(null)[0]
+    if (first) this.#write(first.id)
     // Only the handlers below send events to the statechart, and each one changes `changes`.
     const stops = [args.slides.onChange(() => this.changes++)]
     if (args.awareness) stops.push(args.awareness.onChange(() => this.#remote()))
     registerDestructor(this, () => stops.forEach(stop => stop()))
   }
 
+  @cached
   get slides(): DocRecord[] {
     void this.changes
     return this.args.slides.children(null)
   }
 
+  @cached
   get current(): DocRecord | undefined {
     void this.changes
     const slides = this.slides
@@ -106,7 +114,7 @@ export default class Slides extends Component<SlidesSignature> {
     this.chosen = id
     this.changes++
     // A slide changes only on a click or a key, so the writes stay under 10 each second.
-    if (this.args.awareness) setView(this.args.awareness, { slide: id })
+    this.#write(id)
   }
 
   follow = (person: string) => {
@@ -142,12 +150,22 @@ export default class Slides extends Component<SlidesSignature> {
     this.changes++
     if (!this.machine.matches(FollowState.Following) || !this.args.awareness) return
     const person = views(this.args.awareness).find(peer => peer.user.id === this.machine.person)
-    if (person && slideOf(person.value) !== null) {
+    const slide = person ? slideOf(person.value) : null
+    if (person && slide !== null) {
       this.machine.view(person.value)
-      this.chosen = slideOf(person.value)
+      this.chosen = slide
+      // A follower shows the slide of the person, so a person who follows the follower sees it.
+      this.#write(slide)
     } else {
       this.machine.left()
     }
+  }
+
+  /** Writes the local view when its slide changes. */
+  #write(slide: string): void {
+    if (!this.args.awareness || slide === this.#written) return
+    this.#written = slide
+    setView(this.args.awareness, { slide })
   }
 
   <template>

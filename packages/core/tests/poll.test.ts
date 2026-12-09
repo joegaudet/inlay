@@ -64,6 +64,58 @@ describe('Poll', () => {
     poll.vote('ana', 'tue')
     stop()
     poll.close()
-    expect(changes).toBe(4)
+    expect(changes).toBe(3)
+  })
+})
+
+describe('Poll with keys from a peer', () => {
+  it('counts options and votes whose id is a name of Object.prototype (review 9)', () => {
+    const poll = new Poll(memoryDoc())
+    poll.setup('Which?', [
+      { id: 'constructor', label: 'C' },
+      { id: '__proto__', label: 'P' },
+    ])
+    poll.vote('ana', 'constructor')
+    poll.votes.set('ben', 'toString')
+    poll.votes.set('chi', '__proto__')
+    const tally = poll.tally()
+    expect(Object.getPrototypeOf(tally)).toBeNull()
+    expect({ ...tally }).toEqual({ constructor: 1, ['__proto__']: 1 })
+  })
+
+  it('clears the old votes, and writes the question and options as one value (review 9)', () => {
+    const doc = memoryDoc()
+    const poll = new Poll(doc)
+    poll.setup('Which day?', days)
+    poll.vote('ana', 'tue')
+    const keys: string[][] = []
+    poll.definition.onChange(changed => keys.push(changed))
+    poll.setup('Which room?', [
+      { id: 'tue', label: 'Room Tue' },
+      { id: 'b', label: 'B' },
+    ])
+    expect(poll.voteOf('ana')).toBeNull()
+    expect(poll.tally()).toEqual({ tue: 0, b: 0 })
+    expect(keys.flat()).toContain('setup')
+    expect(keys.flat()).not.toContain('question')
+    expect(poll.state()).toEqual({
+      question: 'Which room?',
+      options: [
+        { id: 'tue', label: 'Room Tue' },
+        { id: 'b', label: 'B' },
+      ],
+      closed: false,
+    })
+  })
+
+  it('still reads a poll that has the old keys `question` and `options`', () => {
+    const doc = memoryDoc()
+    doc.map('poll:poll').set('question', 'Old?')
+    doc.map('poll:poll').set('options', [{ id: 'y', label: 'Yes' }])
+    expect(new Poll(doc).state()).toEqual({
+      question: 'Old?',
+      options: [{ id: 'y', label: 'Yes' }],
+      closed: false,
+    })
   })
 })

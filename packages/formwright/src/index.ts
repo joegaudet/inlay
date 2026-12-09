@@ -12,6 +12,8 @@ export type Answers = Record<string, unknown>
 export interface AnswersAdapter {
   get(model: Answers, path: string): unknown
   set(model: Answers, path: string, value: unknown): void
+  /** Formwright calls it in place of `set` for each old value, on a reset or a destroy. */
+  rollback(model: Answers): void
 }
 
 export interface FormAnswersOptions {
@@ -49,9 +51,26 @@ function isJson(value: unknown): value is JsonValue {
 export function formAnswers(map: RecordMap, options: FormAnswersOptions = {}): FormAnswers {
   const { origin, write = (answers, key, value) => (answers[key] = value) } = options
   const answers: Answers = Object.fromEntries(map.entries())
+  // Forms are flat in 0.1: one key of the map for each field, and no nested form.
+  const flat = (model: Answers, path: string) => {
+    if (model !== answers || path.includes('.')) {
+      throw new Error(
+        `The answers of a form are flat: give each field its own key, with no "." ` +
+          `and no nested form ("${path}").`,
+      )
+    }
+  }
   const adapter: AnswersAdapter = {
-    get: (model, path) => model[path],
+    get(model, path) {
+      flat(model, path)
+      return model[path]
+    },
+    // The document is the source of truth. A remote edit makes the form dirty, so a rollback to
+    // the old values would revert the edits of each peer. Reset clears only the local state of
+    // the form (its errors and the dirty marks); the answers stay as they are.
+    rollback() {},
     set(model, path, value) {
+      flat(model, path)
       if (value !== undefined && !isJson(value)) {
         throw new TypeError(`The value of the field "${path}" is not JSON.`)
       }

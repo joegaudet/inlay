@@ -35,28 +35,30 @@ export interface KindHandle {
 
 /**
  * The model that `openDoc` gives for each kind. A record kind gives the records of the map
- * `records:<kind>`, and a poll gives its `Poll`. Code gives the handle: its text
- * comes from the engine (`DocHandle.text` of Dovetail 2.0, work item I7).
+ * `records:<kind>`, and a poll gives its `Poll`. A board gives the map of its cards, for `board()`
+ * of `@inlay-ts/lattice`: a card has no parent and can have a number rank. A form gives the map
+ * `answers`, for `formAnswers` of `@inlay-ts/formwright`. Code gives the handle: its text comes
+ * from the engine (`DocHandle.text` of Dovetail 2.0, work item I7).
  */
 export interface KindModels {
-  board: Records
+  board: RecordMap
   outline: Records
   code: KindHandle
   whiteboard: Records
   slides: Records
   poll: Poll
-  form: Records
+  form: RecordMap
   map: Records
 }
 
 const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
-  board: handle => new Records(handle.map('records:board')),
+  board: handle => handle.map('records:board'),
   outline: handle => new Records(handle.map('records:outline')),
   code: handle => handle,
   whiteboard: handle => new Records(handle.map('records:whiteboard')),
   slides: handle => new Records(handle.map('records:slides')),
   poll: handle => new Poll(handle),
-  form: handle => new Records(handle.map('records:form')),
+  form: handle => handle.map('answers'),
   map: handle => new Records(handle.map('records:map')),
 }
 
@@ -104,7 +106,8 @@ function requireCapability(handle: KindHandle, kind: Kind): void {
 
 /**
  * Makes `handle` a document of `kind`: it writes the kind and the version into `inlay:meta`, and
- * gives the model of the kind. Throws a `CapabilityError` when the engine does not have the
+ * gives the model of the kind. On a document of the same kind, it writes nothing and acts as
+ * `openDoc`. Throws a `CapabilityError` when the engine does not have the
  * capability of the kind, and a `KindError` when the document has a different kind.
  */
 export function createDoc<K extends Kind>(
@@ -118,6 +121,8 @@ export function createDoc<K extends Kind>(
   if (actual !== undefined && actual !== kind) {
     throw new KindError(kind, typeof actual === 'string' ? actual : null)
   }
+  // A document of this kind exists: write nothing, so its version never goes down.
+  if (actual === kind) return openDoc(handle, kind)
   meta.set('kind', kind, origin)
   meta.set('version', KIND_VERSION, origin)
   return MODELS[kind](handle)

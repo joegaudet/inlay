@@ -22,6 +22,11 @@ const form = formAnswers(handle.map('answers'), { write: set })
   key of the map. A value that is not JSON throws a `TypeError`.
 - A remote change goes into `answers` with `write`. In Ember, give `set` of `@ember/object`, so
   that the form renders the change.
+- The answers are flat in 0.1: each field has its own key, with no `.` in the key. A nested
+  form (`<f.Form @model={{form.answers.address}}>`) throws an error.
+- The document is the source of truth. The adapter has a `rollback` that writes nothing, so
+  Reset and the destroy of a dirty form clear only the local state of the form (its errors and
+  dirty marks). They do not revert the answers of other people.
 - `stop()` stops the copy of remote changes.
 - `focusField(awareness, 'title')` writes the field that the person edits to presence, and
   `focusField(awareness, null)` removes it. `<PresenceRing @target='title'>` of `@inlay-ts/ember`
