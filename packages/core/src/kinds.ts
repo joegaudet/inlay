@@ -127,8 +127,9 @@ export function createDoc<K extends Kind>(
   }
   // A document of this kind exists: write nothing, so its version never goes down.
   if (actual === kind) return openDoc(handle, kind)
-  meta.set('kind', kind, origin)
+  // The version goes first: a peer opens the document when it sees the kind (review, local relay).
   meta.set('version', KIND_VERSION, origin)
+  meta.set('kind', kind, origin)
   return MODELS[kind](handle)
 }
 

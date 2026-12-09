@@ -71,6 +71,11 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   @tracked room: string | null = null
   @tracked engine: EngineName = 'yjs'
   @tracked panes: { left: DocHandle; right: DocHandle } | null = null
+
+  /** The panes as a list of zero or one item, for the `each` of the template. */
+  get paneSets(): { left: DocHandle; right: DocHandle }[] {
+    return this.panes ? [this.panes] : []
+  }
   @tracked copied = false
   #link: PaneLink | null = null
   readonly #handles = new PaneHandles()
@@ -210,18 +215,19 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       <Alert role='status' data-test-demo-note as |a|>
         <a.Description>{{this.note}}</a.Description>
       </Alert>
-      {{#if this.panes}}
+      {{! An item of each keeps its own panes while it goes away: a pane can read its document then. }}
+      {{#each this.paneSets as |panes|}}
         <div class='demo-room-panes' data-test-demo-panes>
           <div role='group' aria-label='Pane of Ana'>
             <h3 id='demo-pane-Ana' class='demo-pane-name'>Ana</h3>
-            {{yield this.panes.left 'Ana'}}
+            {{yield panes.left 'Ana'}}
           </div>
           <div role='group' aria-label='Pane of Ben'>
             <h3 id='demo-pane-Ben' class='demo-pane-name'>Ben</h3>
-            {{yield this.panes.right 'Ben'}}
+            {{yield panes.right 'Ben'}}
           </div>
         </div>
-      {{/if}}
+      {{/each}}
     </section>
   </template>
 }
