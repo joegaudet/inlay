@@ -1,5 +1,6 @@
 // The kind of a document (FR-1, ADR 0001). The map `inlay:meta` keeps the kind and the version.
 // Names that start with `dovetail:` are for Dovetail, so Inlay uses its own prefix (G13).
+import { Poll } from './poll'
 import { Records } from './records'
 import type { RecordMap } from './map'
 
@@ -34,7 +35,7 @@ export interface KindHandle {
 
 /**
  * The model that `openDoc` gives for each kind. A record kind gives the records of the map
- * `records:<kind>`. The work item of each kind changes its model. Code gives the handle: its text
+ * `records:<kind>`, and a poll gives its `Poll`. Code gives the handle: its text
  * comes from the engine (`DocHandle.text` of Dovetail 2.0, work item I7).
  */
 export interface KindModels {
@@ -43,7 +44,7 @@ export interface KindModels {
   code: KindHandle
   whiteboard: Records
   slides: Records
-  poll: Records
+  poll: Poll
   form: Records
   map: Records
 }
@@ -54,7 +55,7 @@ const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
   code: handle => handle,
   whiteboard: handle => new Records(handle.map('records:whiteboard')),
   slides: handle => new Records(handle.map('records:slides')),
-  poll: handle => new Records(handle.map('records:poll')),
+  poll: handle => new Poll(handle),
   form: handle => new Records(handle.map('records:form')),
   map: handle => new Records(handle.map('records:map')),
 }

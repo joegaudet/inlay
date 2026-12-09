@@ -1,1 +1,1 @@
-{ "order": ["presence", "outline"] }
+{ "order": ["presence", "outline", "poll"] }

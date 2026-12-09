@@ -2,3 +2,4 @@
 export { InlayHarness } from './inlay-harness'
 export { PresenceRingHarness } from './presence-ring'
 export { OutlineHarness, OutlineItemHarness } from './outline'
+export { PollHarness } from './poll'

@@ -4,6 +4,8 @@ export { CapabilityError, createDoc, KIND_VERSION, KindError, KINDS, META, openD
 export type { Kind, KindHandle, KindModels } from './kinds'
 export type { JsonObject, JsonValue, RecordMap } from './map'
 export { MemoryAwareness, MemoryMap } from './memory'
+export { Poll } from './poll'
+export type { PollHandle, PollOption, PollState } from './poll'
 export { FALLBACK_COLOR, selections, setSelection, setView, views } from './presence'
 export type { Peer, PeerUser, PresenceAwareness, Selection } from './presence'
 export { compareRanks, rankBetween } from './rank'
