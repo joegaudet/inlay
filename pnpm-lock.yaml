@@ -253,7 +253,26 @@ importers:
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
 
   packages/conformance:
+    dependencies:
+      '@inlay-ts/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
+      '@dovetail-ts/crdt':
+        specifier: ^1.1.2
+        version: 1.1.2
+      '@dovetail-ts/crdt-automerge':
+        specifier: ^1.1.2
+        version: 1.1.2
+      '@dovetail-ts/crdt-loro':
+        specifier: ^1.1.2
+        version: 1.1.2
+      '@dovetail-ts/crdt-yjs':
+        specifier: ^1.1.2
+        version: 1.1.2
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
@@ -525,6 +544,9 @@ packages:
 
   '@asamuzakjp/css-color@3.2.0':
     resolution: {integrity: sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==}
+
+  '@automerge/automerge@3.5.0':
+    resolution: {integrity: sha512-ejbqJWfXWM2QbTcUK/5ugYiQiyOP7LYVAp/RuSvthCc07oek0FClMxEuouuhjrLjVPDSI34RP1ftGc45PF7WRA==}
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -1268,6 +1290,22 @@ packages:
   '@csstools/css-tokenizer@3.0.4':
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
+
+  '@dovetail-ts/crdt-automerge@1.1.2':
+    resolution: {integrity: sha512-JImOQ3ZUMp5uRKcCCu543D2/pQSM+3H8iUIhAP6icRW2pLI07ija/uZCWXlBF/CyW9wIENsjC7J2gsxr1+ZQVw==}
+    engines: {node: '>=22.12.0'}
+
+  '@dovetail-ts/crdt-loro@1.1.2':
+    resolution: {integrity: sha512-NlCu0xh7xM4yuZ/j/Y2XGuuFKb9GUNjKT6vwr5YLvWNJOgvJ8Ibs+IWehM6r/Ben4jUPhKC3vWO2wKEQn4Cwhw==}
+    engines: {node: '>=22.12.0'}
+
+  '@dovetail-ts/crdt-yjs@1.1.2':
+    resolution: {integrity: sha512-duoHQnNGCGfc8dfGI7nW411B4ngLzpCrq7ZX9o5YWlQxvZEmIvefQzKkFEn9xybUHz1djn/HS4zNesq+62+xuQ==}
+    engines: {node: '>=22.12.0'}
+
+  '@dovetail-ts/crdt@1.1.2':
+    resolution: {integrity: sha512-lbpVNghtHTIT1w70VMp1bSSzpMay/TleJnAfJuYF5WHn2rQisE5mAK5wpLylpzcKQmRODDozQb759WLTUsvCag==}
+    engines: {node: '>=22.12.0'}
 
   '@ember-data/rfc395-data@0.0.4':
     resolution: {integrity: sha512-tGRdvgC9/QMQSuSuJV45xoyhI0Pzjm7A9o/MVVA3HakXIImJbbzx/k/6dO9CUEQXIyS2y0fW6C1XaYOG7rY0FQ==}
@@ -4165,6 +4203,10 @@ packages:
     resolution: {integrity: sha512-AEo4zm+TenK7zQorGK1f9mJ8L14hnTDi2ZQPR+Mub1NX8zimka1mXpV5LpH8x9HoUmFSHZCfLHqWvp0Y4FxxzQ==}
     engines: {node: '>=8'}
 
+  fast-check@4.11.0:
+    resolution: {integrity: sha512-V4Uc238rhQOdQlc+Gz7JG6SGBtrWnWL8d/6RyiBeCMcNKMhF6DZ0KkAVHJSyNV5r4lA0PmIpZ6iRpTVoz4qjoA==}
+    engines: {node: '>=12.17.0'}
+
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
@@ -4797,6 +4839,9 @@ packages:
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
 
+  isomorphic.js@0.2.5:
+    resolution: {integrity: sha512-PIeMbHqMt4DnUP3MA/Flc0HElYjMXArsw1qwJZcm9sqR8mq3l8NYizFMty0pWwE/tzIGH3EKK5+jes5mAr85yw==}
+
   istextorbinary@2.1.0:
     resolution: {integrity: sha512-kT1g2zxZ5Tdabtpp9VSdOzW9lb6LXImyWbzbQeTxoRtHhurC9Ej9Wckngr2+uepPL09ky/mJHmN9jeJPML5t6A==}
     engines: {node: '>=0.12'}
@@ -4924,6 +4969,11 @@ packages:
   lezer-glimmer@2.0.4:
     resolution: {integrity: sha512-H7BCQzbSitCw1KFwyND9tNbwkkRYG9hdKjc8eU+uKv7bJNQuI+Mm1H7XqBFsxJKHB8MG9tiOtq6hiID6YxVmTQ==}
 
+  lib0@0.2.120:
+    resolution: {integrity: sha512-/a2eRImR8sZbmMVKe2we1/KukDQkuPyPf8yol6epvCu2PH6hurjcRI3mdGFFAi0uGoRJGyns99JquZgxwW1tQg==}
+    engines: {node: '>=16'}
+    hasBin: true
+
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
     engines: {node: '>= 12.0.0'}
@@ -5048,6 +5098,9 @@ packages:
 
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
+
+  loro-crdt@1.20.0:
+    resolution: {integrity: sha512-YRCl8AkzJlmntAoJLLbVHjAZK48YN13RwI81Fbq0ceMWuxmbg0nRxvOsafbzPjdy1T0j9d+BVcjguTkj1XYzHw==}
 
   lower-case@2.0.2:
     resolution: {integrity: sha512-7fm3l3NAF9WfN6W3JOmf5drwpVqX78JtoGJ3A6W0a6ZnldM41w2fV5D490psKFTpMds8TJse/eHLFFsNHHjHgg==}
@@ -5770,6 +5823,9 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
+
+  pure-rand@8.4.2:
+    resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
   qified@0.10.1:
     resolution: {integrity: sha512-+Owyggi9IxT1ePKGafcI87ubSmxol6smwJ+RAHDQlx9+9cPwFWDiKFFCPuWhr9ignlGpZ9vDQLw67N4dcTVFEA==}
@@ -6988,6 +7044,12 @@ packages:
   xmlchars@2.2.0:
     resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
 
+  y-protocols@1.0.7:
+    resolution: {integrity: sha512-YSVsLoXxO67J6eE/nV4AtFtT3QEotZf5sK5BHxFBXso7VDUT3Tx07IfA6hsu5Q5OmBdMkQVmFZ9QOA7fikWvnw==}
+    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
+    peerDependencies:
+      yjs: ^13.0.0
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -7018,6 +7080,10 @@ packages:
     resolution: {integrity: sha512-GZtjxm/J/4TSxuL3FNYjCmLktBTnIw/rVmKSIyKeYAZpmJB2ig9VauCC5xsa82GNKVKDAqpOn3KVzNt0zmrU0g==}
     engines: {node: '>=12'}
 
+  yjs@13.6.33:
+    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
+    engines: {node: '>=16.0.0', npm: '>=8.0.0'}
+
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
@@ -7042,6 +7108,8 @@ snapshots:
       '@csstools/css-parser-algorithms': 3.0.5(@csstools/css-tokenizer@3.0.4)
       '@csstools/css-tokenizer': 3.0.4
       lru-cache: 10.4.3
+
+  '@automerge/automerge@3.5.0': {}
 
   '@babel/code-frame@7.29.17':
     dependencies:
@@ -8179,6 +8247,24 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
 
   '@csstools/css-tokenizer@3.0.4': {}
+
+  '@dovetail-ts/crdt-automerge@1.1.2':
+    dependencies:
+      '@automerge/automerge': 3.5.0
+      '@dovetail-ts/crdt': 1.1.2
+
+  '@dovetail-ts/crdt-loro@1.1.2':
+    dependencies:
+      '@dovetail-ts/crdt': 1.1.2
+      loro-crdt: 1.20.0
+
+  '@dovetail-ts/crdt-yjs@1.1.2':
+    dependencies:
+      '@dovetail-ts/crdt': 1.1.2
+      y-protocols: 1.0.7(yjs@13.6.33)
+      yjs: 13.6.33
+
+  '@dovetail-ts/crdt@1.1.2': {}
 
   '@ember-data/rfc395-data@0.0.4': {}
 
@@ -11521,6 +11607,10 @@ snapshots:
 
   extract-stack@2.0.0: {}
 
+  fast-check@4.11.0:
+    dependencies:
+      pure-rand: 8.4.2
+
   fast-deep-equal@3.1.3: {}
 
   fast-glob@3.3.3:
@@ -12267,6 +12357,8 @@ snapshots:
 
   isexe@2.0.0: {}
 
+  isomorphic.js@0.2.5: {}
+
   istextorbinary@2.1.0:
     dependencies:
       binaryextensions: 2.3.0
@@ -12497,6 +12589,10 @@ snapshots:
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.13
 
+  lib0@0.2.120:
+    dependencies:
+      isomorphic.js: 0.2.5
+
   lightningcss-android-arm64@1.33.0:
     optional: true
 
@@ -12586,6 +12682,8 @@ snapshots:
       chalk: 2.4.2
 
   longest-streak@3.1.0: {}
+
+  loro-crdt@1.20.0: {}
 
   lower-case@2.0.2:
     dependencies:
@@ -13432,6 +13530,8 @@ snapshots:
   punycode.js@2.3.1: {}
 
   punycode@2.3.1: {}
+
+  pure-rand@8.4.2: {}
 
   qified@0.10.1:
     dependencies:
@@ -14913,6 +15013,11 @@ snapshots:
 
   xmlchars@2.2.0: {}
 
+  y-protocols@1.0.7(yjs@13.6.33):
+    dependencies:
+      lib0: 0.2.120
+      yjs: 13.6.33
+
   y18n@5.0.8: {}
 
   yallist@3.1.1: {}
@@ -14939,6 +15044,10 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.8
       yargs-parser: 21.1.1
+
+  yjs@13.6.33:
+    dependencies:
+      lib0: 0.2.120
 
   yocto-queue@0.1.0: {}
 

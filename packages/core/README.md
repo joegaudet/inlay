@@ -1,7 +1,26 @@
 # @inlay-ts/core
 
-Records with a string rank, the tree read rule and the document kinds of Inlay.
+Records with a string rank and the tree read rule of Inlay. The package has no runtime
+dependency.
 
-Work item I3 and I4 of [the plan](../../docs/plan.md) adds its code.
+```ts
+import { records } from '@inlay-ts/core'
+
+const items = records(handle.map('records:outline'))
+items.put({ id: 'a', title: 'Plan' })
+items.put({ id: 'b', title: 'Build' }, { after: 'a' })
+items.move('b', { parent: 'a' })
+items.children('a') // [{ id: 'b', title: 'Build', rank: 'V', parent: 'a' }]
+```
+
+- A record is a JSON object with an `id`, a `rank` and a `parent`, in one value of a map. The
+  map is a `RecordMap`: `get`, `set`, `delete`, `entries` and `onChange`. A Dovetail
+  `SharedMap` is a `RecordMap`.
+- `rankBetween(before, after)` gives a string rank between two ranks. It does not run out.
+- Records with the same parent sort by rank, then by id.
+- A record with a deleted parent shows under the root. In a parent loop, the record with the
+  smallest id shows under the root.
+
+[ADR 0001](../../docs/adr/0001-record-documents.md) records the decisions.
 
 MIT licence.

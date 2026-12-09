@@ -7,6 +7,12 @@ allowBuilds:
   core-js: false
   esbuild: true
 
+minimumReleaseAgeExclude:
+  - '@dovetail-ts/crdt-automerge@1.1.2'
+  - '@dovetail-ts/crdt-loro@1.1.2'
+  - '@dovetail-ts/crdt-yjs@1.1.2'
+  - '@dovetail-ts/crdt@1.1.2'
+
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.
 overrides:

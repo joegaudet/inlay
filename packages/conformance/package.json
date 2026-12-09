@@ -37,7 +37,15 @@
     "build": "tsc --build && tsup",
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
+  "dependencies": {
+    "@inlay-ts/core": "workspace:*"
+  },
   "devDependencies": {
+    "@dovetail-ts/crdt": "^1.1.2",
+    "@dovetail-ts/crdt-automerge": "^1.1.2",
+    "@dovetail-ts/crdt-loro": "^1.1.2",
+    "@dovetail-ts/crdt-yjs": "^1.1.2",
+    "fast-check": "^4.11.0",
     "tsup": "^8.5.1"
   },
   "publishConfig": {
