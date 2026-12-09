@@ -1,7 +1,6 @@
 {
   "name": "@inlay-ts/spline",
   "version": "0.0.0",
-  "private": true,
   "description": "Co-edited Spline whiteboards on Inlay.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -37,6 +36,9 @@
   "scripts": {
     "build": "tsc --build && tsup",
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@inlay-ts/core": "workspace:*"
   },
   "devDependencies": {
     "tsup": "^8.5.1"

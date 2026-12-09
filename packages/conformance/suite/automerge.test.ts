@@ -1,6 +1,7 @@
 import { describe } from 'vitest'
 import { automergeEngine } from '@dovetail-ts/crdt-automerge'
 import { formSuite } from './form.ts'
+import { whiteboardSuite } from './whiteboard.ts'
 import { kindsSuite } from './kinds.ts'
 import { pollSuite } from './poll.ts'
 import { recordsSuite } from './records.ts'
@@ -10,4 +11,5 @@ describe('Automerge', () => {
   kindsSuite(() => automergeEngine())
   pollSuite(() => automergeEngine())
   formSuite(() => automergeEngine())
+  whiteboardSuite(() => automergeEngine())
 })
