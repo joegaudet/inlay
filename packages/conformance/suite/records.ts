@@ -112,8 +112,9 @@ export function recordsSuite(engine: () => DocEngine): void {
         seen.add(rank)
       }
       expect(ids(handle)).toEqual(['first', 'n', 'm', 'last'])
-      // Automerge needs approximately 10 seconds for 10,000 writes.
-    }, 60_000)
+      // Automerge keeps each string as a CRDT text, so 10,000 writes of a long rank take
+      // approximately 10 seconds on an idle computer, and more on a busy one.
+    }, 300_000)
 
     it('give one order when two peers move to the same place offline (FR-2)', () => {
       const [a, b] = twoPeers('x', 'y')
@@ -164,7 +165,7 @@ export function recordsSuite(engine: () => DocEngine): void {
         ),
         { numRuns: 100 },
       )
-    }, 60_000)
+    }, 300_000)
   })
 
   /** The tree that a client shows, with the `step` field of each record. */

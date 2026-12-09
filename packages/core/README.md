@@ -21,6 +21,9 @@ items.children('a') // [{ id: 'b', title: 'Build', rank: 'V', parent: 'a' }]
 - A record with a deleted parent shows under the root. In a parent loop, the record with the
   smallest id shows under the root.
 
+`MemoryMap` and `MemoryAwareness` are a map and an awareness in memory, with no CRDT engine, for
+tests, stories and documents that only one client edits.
+
 [ADR 0001](../../docs/adr/0001-record-documents.md) records the decisions.
 
 MIT licence.

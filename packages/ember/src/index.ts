@@ -1,3 +1,4 @@
-// @inlay-ts/ember. Work items I4, I6, I8 and I9 of docs/plan.md add `PresenceRing`,
+// @inlay-ts/ember: the Inlay components, on Joinery. Work items I6, I8 and I9 of docs/plan.md add
 // `<Inlay::Outline>`, the slides and `<Inlay::Poll>`.
-export {}
+export { default as PresenceRing } from './components/inlay/presence-ring.gts'
+export type { PresenceRingSignature } from './components/inlay/presence-ring.gts'

@@ -52,9 +52,11 @@
   },
   "dependencies": {
     "@embroider/addon-shim": "^1.10.3",
+    "@inlay-ts/core": "workspace:*",
     "decorator-transforms": "^2.4.0"
   },
   "peerDependencies": {
+    "@ember-joinery/ember": "^1.0.1",
     "@glimmer/component": ">= 2.0.0",
     "ember-source": ">= 6.12.0"
   },
@@ -62,6 +64,7 @@
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@ember-joinery/ember": "^1.1.0",
     "@ember/library-tsconfig": "^3.0.0",
     "@embroider/addon-dev": "^8.4.2",
     "@glimmer/component": "^2.2.1",
@@ -87,6 +90,8 @@
     "version": 2,
     "type": "addon",
     "main": "addon-main.cjs",
-    "app-js": {}
+    "app-js": {
+      "./components/inlay/presence-ring.js": "./dist/_app_/components/inlay/presence-ring.js"
+    }
   }
 }

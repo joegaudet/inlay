@@ -2,6 +2,7 @@
 
 Harnesses for the Inlay components, on Harnessed.
 
-Work item I6 of [the plan](../../docs/plan.md) adds its code.
+- `InlayHarness`: the base of each harness. It reads the state and the text of its host.
+- `PresenceRingHarness`: `<PresenceRing>`.
 
 MIT licence.
