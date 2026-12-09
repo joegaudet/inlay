@@ -1,0 +1,100 @@
+import { module, test } from 'qunit'
+import { setupRenderingTest } from 'ember-qunit'
+import { render, settled } from '@ember/test-helpers'
+import { ember } from '@harnessed-ts/ember'
+import { Slides } from '@inlay-ts/ember'
+import { MemoryAwareness, MemoryMap, records } from '@inlay-ts/core'
+import { SlidesHarness } from '@inlay-ts/test-support'
+
+const ben = { id: 'ben', name: 'Ben', color: '#b91c1c' }
+
+/** A deck with the slides `titles`. The id of each slide is its title in lower case. */
+function deck(...titles: string[]) {
+  const slides = records(new MemoryMap())
+  for (const title of titles) slides.put({ id: title.toLowerCase(), title })
+  const awareness = new MemoryAwareness({ id: 'ana', name: 'Ana', color: '#1d4ed8' })
+  return { slides, awareness }
+}
+
+module('Ember | <Inlay::Slides>', function (hooks) {
+  setupRenderingTest(hooks)
+
+  test('shows the slides in order, and gives the block the field of the slide (FR-7)', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    await render(
+      <template>
+        <Slides @slides={{slides}} @label="Deck" @awareness={{awareness}} as |slide field title|>
+          {{title}}
+          in
+          {{field}}
+        </Slides>
+      </template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.titles.should.deep.equal(['Intro', 'Plan', 'Ship'])
+    await view.current.should.equal('Intro')
+    await view.body.should.equal('Intro in slide:intro')
+    await view.choose('Ship')
+    await view.current.should.equal('Ship')
+    await view.body.should.equal('Ship in slide:ship')
+  })
+
+  test('Alt+ArrowUp and Alt+ArrowDown move a slide, and a remote move shows', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    await render(
+      <template><Slides @slides={{slides}} @label="Deck" @awareness={{awareness}} /></template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.press('Ship', 'Alt+ArrowUp')
+    await view.titles.should.deep.equal(['Intro', 'Ship', 'Plan'])
+    await view.press('Intro', 'Alt+ArrowDown')
+    await view.titles.should.deep.equal(['Ship', 'Intro', 'Plan'])
+    slides.move('plan', { before: 'ship' }, 'remote')
+    await settled()
+    await view.titles.should.deep.equal(['Plan', 'Ship', 'Intro'])
+  })
+
+  test('follows the slide of a person, until the user changes slide (FR-11)', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan', 'Ship')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await render(
+      <template><Slides @slides={{slides}} @label="Deck" @awareness={{awareness}} /></template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.state.should.equal('idle')
+    await view.people.should.deep.equal(['Ben'])
+    await view.follow('Ben')
+    await view.state.should.equal('following')
+    await view.status.should.equal('Following Ben')
+    await view.current.should.equal('Plan')
+    awareness.peer('c2', { user: ben, view: { slide: 'ship' } })
+    await settled()
+    await view.current.should.equal('Ship')
+    await view.choose('Intro')
+    await view.state.should.equal('idle')
+    await view.current.should.equal('Intro')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await settled()
+    await view.current.should.equal('Intro')
+  })
+
+  test('stops follow when the person leaves, or when the user stops it', async function () {
+    const { slides, awareness } = deck('Intro', 'Plan')
+    awareness.peer('c2', { user: ben, view: { slide: 'plan' } })
+    await render(
+      <template><Slides @slides={{slides}} @label="Deck" @awareness={{awareness}} /></template>,
+    )
+    const view = new SlidesHarness(ember())
+    await view.follow('Ben')
+    awareness.leave('c2')
+    await settled()
+    await view.state.should.equal('idle')
+    await view.current.should.equal('Plan')
+    awareness.peer('c2', { user: ben, view: { slide: 'intro' } })
+    await settled()
+    await view.follow('Ben')
+    await view.current.should.equal('Intro')
+    await view.unfollow()
+    await view.state.should.equal('idle')
+  })
+})

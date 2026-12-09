@@ -6,5 +6,6 @@ Harnesses for the Inlay components, on Harnessed.
 - `PresenceRingHarness`: `<PresenceRing>`.
 - `OutlineHarness` and `OutlineItemHarness`: `<Outline>`.
 - `PollHarness`: `<Poll>`.
+- `SlidesHarness`: `<Slides>`.
 
 MIT licence.

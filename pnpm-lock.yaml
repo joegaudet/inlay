@@ -291,6 +291,12 @@ importers:
       '@inlay-ts/core':
         specifier: workspace:*
         version: link:../core
+      '@real-enums/core':
+        specifier: ^2.3.1
+        version: 2.3.1
+      '@switchyard-ts/core':
+        specifier: 0.8.0
+        version: 0.8.0(@real-enums/core@2.3.1)
       decorator-transforms:
         specifier: ^2.4.0
         version: 2.4.0(@babel/core@7.29.17(supports-color@7.2.0))
