@@ -26,6 +26,9 @@ const sync = splineSync(openDoc(handle, 'whiteboard'), { origin: user.id, awaren
   change.
 - `subscribe(listener)` gives each remote change as Spline changes (`add`, `replace`,
   `remove`).
+- `<Flow>` is controlled. `applyNodeChanges(nodes, changes)` and `applyEdgeChanges(edges, changes)`
+  apply the local changes and the remote changes to the nodes and the edges of the app.
+- A change with data that is not JSON writes nothing.
 - `toJsonCanvas(board)` exports the whiteboard as [JSON Canvas](https://jsoncanvas.org/).
   `fromJsonCanvas(board, file)` imports a file. A file that is not JSON Canvas throws a
   `TypeError`, and nothing is written.

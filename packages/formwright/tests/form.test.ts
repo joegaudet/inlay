@@ -89,3 +89,17 @@ describe('formAnswers and the Formwright form life cycle', () => {
     expect(map.entries()).toEqual([])
   })
 })
+
+describe('formAnswers read', () => {
+  it('reads each value with `read`, so Ember can track the read (give `get` of @ember/object)', () => {
+    const reads: string[] = []
+    const form = formAnswers(new MemoryMap({ title: 'Lunch' }), {
+      read: (answers, key) => {
+        reads.push(key)
+        return answers[key]
+      },
+    })
+    expect(form.adapter.get(form.answers, 'title')).toBe('Lunch')
+    expect(reads).toEqual(['title'])
+  })
+})
