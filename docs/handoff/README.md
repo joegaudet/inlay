@@ -46,6 +46,6 @@ records run as its regression test.
 ## Do not do these without the maintainer
 
 - Push to `main`, merge, tag or publish.
-- Decide G13 (the meta key) or G14 (the first release).
+- Decide G14 (the first release). G13 is decided: the meta key is `inlay:meta`.
 - Add a dependency that the plan does not list as approved.
 - Change the Workbench site (`joegaudet.github.io`). The sites are being reorganized.
