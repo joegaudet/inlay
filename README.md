@@ -1,11 +1,11 @@
 # Inlay
 
 Co-edited documents for Ember. Inlay is a tool of
-[Ember Workbench](https://joegaudet.com/ember-workbench/).
+[Ember Workbench](https://ember-workbench.dev/).
 
 Each kind of document is a set of records with a string rank: a board, an outline, code, a
 whiteboard, slides, a poll, a form and a map. The records sync through a
-[Dovetail](https://joegaudet.com/dovetail/) CRDT engine: Yjs, Loro or Automerge.
+[Dovetail](https://ember-workbench.dev/dovetail/) CRDT engine: Yjs, Loro or Automerge.
 `@inlay-ts/core` has no runtime dependency on Dovetail. It reads and writes a map, and a
 Dovetail `SharedMap` is such a map.
 
