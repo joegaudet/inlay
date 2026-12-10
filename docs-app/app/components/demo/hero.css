@@ -1,0 +1,68 @@
+/*
+ * The live demo of the landing page, in a frame. The frame has the colours of Joinery: the page
+ * puts `.dark` or `.light` on the root of the frame when its own scheme changes.
+ */
+body:has(.hero-demo) {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.hero-demo {
+  padding: 1rem;
+}
+
+.hero-demo .demo-room {
+  margin: 0;
+}
+
+/* The title is for a screen reader. The frame of the page has its own title. */
+.hero-demo-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hero-demo .demo-room-panes {
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.hero-demo .demo-room-panes > [role='group'] {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.hero-demo .demo-pane-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+/* The colour of the person, as the presence of the room shows it. */
+.hero-demo .demo-pane-name::before {
+  content: '';
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #1d4ed8;
+}
+
+.hero-demo [aria-label='Pane of Ben'] .demo-pane-name::before {
+  background: #b91c1c;
+}
+
+.hero-demo .lt-board-lane-title {
+  font-size: 0.85rem;
+}
+
+.hero-demo .demo-pane-board {
+  height: 250px;
+}
+
+/* The three lanes fit the pane, so no lane is cut at the edge. */
+.hero-demo .demo-pane-board .lt-board-lane {
+  min-width: 0;
+}

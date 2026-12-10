@@ -80,6 +80,26 @@ module('Integration | DemoRoom', function (hooks) {
     )
   })
 
+  test('in the page only: the panes sync in the page, with no room controls and no note', async function () {
+    // The hash of TestLocation has a room. A room in the page only does not join it.
+    await render(
+      <template>
+        <DemoRoom
+          @kind='poll'
+          @seed={{seed}}
+          @connect={{connectsButNeverSyncs}}
+          @syncTimeout={{50}}
+          @inPageOnly={{true}}
+        />
+      </template>,
+    )
+    const demo = DemoHarness.at(ember(), role('region', { name: 'Demo room' }))
+    await InlayHarness.at(ember(), testId('demo-panes')).self.waitFor('visible')
+    await demo.mode.should.equal('page')
+    await InlayHarness.at(ember(), role('button', { name: 'Start a room' })).should.be.absent()
+    await InlayHarness.at(ember(), testId('demo-note')).should.be.absent()
+  })
+
   test('a new room removes the old panes with their own documents (local relay test)', async function () {
     this.owner.register('service:demo-location', StartLocation)
     await render(

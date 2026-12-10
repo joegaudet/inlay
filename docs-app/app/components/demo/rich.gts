@@ -80,6 +80,13 @@ export const BoardDemo = <template>
   </DemoRoom>
 </template>
 
+/** The board demo with no room controls: the live demo of the landing page (`guide/#hero`). */
+export const HeroBoardDemo = <template>
+  <DemoRoom @kind='board' @seed={{seedBoard}} @inPageOnly={{true}} as |handle name|>
+    <BoardPane @handle={{handle}} @label='Board of {{name}}' />
+  </DemoRoom>
+</template>
+
 function seedWhiteboard(handle: DocHandle): void {
   createDoc(handle, 'whiteboard')
   const records = openDoc(handle, 'whiteboard')

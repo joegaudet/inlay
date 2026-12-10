@@ -8,5 +8,7 @@ export default class Router extends EmberRouter {
 }
 
 Router.map(function () {
+  // The live demo of the landing page: the board demo with no guide chrome (`guide/#hero`).
+  this.route('hero')
   addRoutes(this)
 })

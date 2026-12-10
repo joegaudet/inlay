@@ -59,6 +59,11 @@ export interface DemoRoomSignature {
     connect?: typeof connectRoom
     /** How long the second pane waits for the document from the relay, in ms. */
     syncTimeout?: number
+    /**
+     * True: the panes sync in the page only. The room shows no controls and no note, and it does
+     * not read the hash. The live demo of the landing page uses it.
+     */
+    inPageOnly?: boolean
   }
   /** The block renders one pane: the document of the pane, and the name of its person. */
   Blocks: { default: [handle: DocHandle, name: string] }
@@ -84,7 +89,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   constructor(owner: Owner, args: DemoRoomSignature['Args']) {
     super(owner, args)
     void this.#open()
-    const stop = this.location.onHashChange(() => void this.#open())
+    const stop = args.inPageOnly ? () => {} : this.location.onHashChange(() => void this.#open())
     registerDestructor(this, () => {
       stop()
       this.#link?.stop()
@@ -131,7 +136,9 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.panes = null
     this.#handles.replace()
     this.copied = false
-    const { room, engine } = readHash(this.location.hash)
+    const { room, engine } = this.args.inPageOnly
+      ? { room: null, engine: null }
+      : readHash(this.location.hash)
     this.room = room
     this.engine = engine && this.engines.includes(engine) ? engine : (this.engines[0] ?? 'yjs')
     this.mode = room ? 'connecting' : 'page'
@@ -185,36 +192,38 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
 
   <template>
     <section class='demo-room' aria-label='Demo room' data-mode={{this.mode}}>
-      <div class='demo-room-controls'>
-        <Button {{on 'click' this.start}}>Start a room</Button>
-        {{#if this.room}}
-          <div class='demo-room-link'>
-            <Label for='demo-room-link'>Room link</Label>
-            <Input id='demo-room-link' readonly @value={{this.link}} />
-            <Button @variant='outline' {{on 'click' this.copy}}>
-              {{if this.copied 'Copied' 'Copy link'}}
-            </Button>
-          </div>
-        {{/if}}
-        {{#if (isMany this.engines)}}
-          <div class='demo-room-engine'>
-            <Label for='demo-room-engine'>Engine</Label>
-            <NativeSelect
-              id='demo-room-engine'
-              @value={{this.engine}}
-              @onValueChange={{this.chooseEngine}}
-              as |s|
-            >
-              {{#each this.engines as |name|}}
-                <s.Option @value={{name}}>{{name}}</s.Option>
-              {{/each}}
-            </NativeSelect>
-          </div>
-        {{/if}}
-      </div>
-      <Alert role='status' data-test-demo-note as |a|>
-        <a.Description>{{this.note}}</a.Description>
-      </Alert>
+      {{#unless @inPageOnly}}
+        <div class='demo-room-controls'>
+          <Button {{on 'click' this.start}}>Start a room</Button>
+          {{#if this.room}}
+            <div class='demo-room-link'>
+              <Label for='demo-room-link'>Room link</Label>
+              <Input id='demo-room-link' readonly @value={{this.link}} />
+              <Button @variant='outline' {{on 'click' this.copy}}>
+                {{if this.copied 'Copied' 'Copy link'}}
+              </Button>
+            </div>
+          {{/if}}
+          {{#if (isMany this.engines)}}
+            <div class='demo-room-engine'>
+              <Label for='demo-room-engine'>Engine</Label>
+              <NativeSelect
+                id='demo-room-engine'
+                @value={{this.engine}}
+                @onValueChange={{this.chooseEngine}}
+                as |s|
+              >
+                {{#each this.engines as |name|}}
+                  <s.Option @value={{name}}>{{name}}</s.Option>
+                {{/each}}
+              </NativeSelect>
+            </div>
+          {{/if}}
+        </div>
+        <Alert role='status' data-test-demo-note as |a|>
+          <a.Description>{{this.note}}</a.Description>
+        </Alert>
+      {{/unless}}
       {{! An item of each keeps its own panes while it goes away: a pane can read its document then. }}
       {{#each this.paneSets as |panes|}}
         <div class='demo-room-panes' data-test-demo-panes>
