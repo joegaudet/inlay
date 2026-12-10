@@ -11,7 +11,8 @@ Dovetail `SharedMap` is such a map.
 
 An inlay is a piece of wood set into a surface, flush with it. Each piece keeps its own grain.
 
-Inlay is in development. No package is on npm yet. The plan is in [docs/plan.md](docs/plan.md).
+Version 0.1.0 of each package is on npm. The plan is in [docs/plan.md](docs/plan.md). The site
+is https://ember-workbench.dev/inlay/.
 
 ## Packages
 
@@ -22,10 +23,10 @@ Inlay is in development. No package is on npm yet. The plan is in [docs/plan.md]
 | `@inlay-ts/ember`        | The outline, poll, slides and presence components, on Joinery. |
 | `@inlay-ts/test-support` | `InlayHarness` and the harnesses of the components.            |
 | `@inlay-ts/lattice`      | The Lattice board and sheet (`@inlay-ts/lattice/sheet`).       |
-| `@inlay-ts/codemirror`   | Co-edited code in CodeMirror (private until I7).               |
-| `@inlay-ts/formwright`   | Co-edited form answers (private until I10).                    |
-| `@inlay-ts/spline`       | Co-edited Spline whiteboards (private until I11).              |
-| `@inlay-ts/meridian`     | Co-edited Meridian map drawings (private until I12).           |
+| `@inlay-ts/codemirror`   | Co-edited code in CodeMirror.                                  |
+| `@inlay-ts/formwright`   | Co-edited form answers.                                        |
+| `@inlay-ts/spline`       | Co-edited Spline whiteboards.                                  |
+| `@inlay-ts/meridian`     | Co-edited Meridian map drawings.                               |
 
 ## Develop
 
