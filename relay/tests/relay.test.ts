@@ -1,0 +1,244 @@
+import { after, before, describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { request } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { createRelay, LIMITS } from '../src/relay.ts'
+import type { Relay } from '../src/relay.ts'
+import { HOUR, clock, database } from './helpers.ts'
+
+const GOOD = 'http://localhost:4200'
+const ROOM = 'inlay-demo:abcd1234'
+const SECRET = 'cron-secret-for-the-test'
+
+let relay: Relay
+let port: number
+const time = clock()
+
+before(async () => {
+  const db = await database()
+  relay = await createRelay({
+    db,
+    listener: db,
+    cronSecret: SECRET,
+    now: time.now,
+    maxDocBytes: 4000,
+  })
+  await new Promise<void>(done => relay.http.listen(0, '127.0.0.1', done))
+  port = (relay.http.address() as AddressInfo).port
+})
+
+after(() => relay.close())
+
+/** Sends an upgrade request with `origin`, and gives the status of the answer. */
+function upgrade(origin: string | undefined): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      port,
+      host: '127.0.0.1',
+      path: '/ws',
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        ...(origin ? { Origin: origin } : {}),
+      },
+    })
+    req.on('upgrade', (res, socket) => {
+      socket.destroy()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('response', res => {
+      res.resume()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+/** Sends a request, and gives the status, the headers and the body. */
+function get(path: string, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; headers: Record<string, unknown>; body: string }>(
+    (resolve, reject) => {
+      const req = request({ port, host: '127.0.0.1', path, headers }, res => {
+        let body = ''
+        res.on('data', chunk => (body += chunk))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }))
+      })
+      req.on('error', reject)
+      req.end()
+    },
+  )
+}
+
+type Message = { type: string; [key: string]: unknown }
+
+/** A WebSocket client of the relay. `next` gives the next message of the server. */
+async function client(origin = GOOD) {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
+    headers: { Origin: origin },
+  } as never)
+  const inbox: Message[] = []
+  const waiting: ((message: Message) => void)[] = []
+  let closed: { code: number } | null = null
+  socket.addEventListener('message', event => {
+    const message = JSON.parse(String(event.data)) as Message
+    const wait = waiting.shift()
+    if (wait) wait(message)
+    else inbox.push(message)
+  })
+  socket.addEventListener('close', event => (closed = { code: event.code }))
+  await new Promise((resolve, reject) => {
+    socket.addEventListener('open', resolve)
+    socket.addEventListener('error', reject)
+  })
+  const send = (message: Message) => socket.send(JSON.stringify(message))
+  const next = () =>
+    new Promise<Message>(resolve => {
+      const message = inbox.shift()
+      if (message) resolve(message)
+      else waiting.push(resolve)
+    })
+  send({ type: 'hello', versions: [1], token: 'ana' })
+  const welcome = await next()
+  return { socket, send, next, welcome, closed: () => closed }
+}
+
+describe('the relay', () => {
+  it('refuses a WebSocket upgrade from an origin that is not on the list', async () => {
+    assert.equal(await upgrade('https://evil.example'), 403)
+    assert.equal(await upgrade(undefined), 403)
+    assert.equal(await upgrade('http://127.0.0.1:4200'), 403)
+    assert.equal(await upgrade(GOOD), 101)
+    assert.equal(await upgrade('https://ember-workbench.dev'), 101)
+  })
+
+  it('refuses an HTTP request from an origin that is not on the list, and allows the list', async () => {
+    assert.equal((await get('/', { Origin: 'https://evil.example' })).status, 403)
+    const allowed = await get('/', { Origin: 'https://joegaudet.com' })
+    assert.notEqual(allowed.status, 403)
+    assert.equal(allowed.headers['access-control-allow-origin'], 'https://joegaudet.com')
+  })
+
+  it('runs the purge only with the cron secret', async () => {
+    assert.equal((await get('/api/cron/purge')).status, 401)
+    assert.equal((await get('/api/cron/purge', { Authorization: 'Bearer wrong' })).status, 401)
+    const ok = await get('/api/cron/purge', { Authorization: `Bearer ${SECRET}` })
+    assert.equal(ok.status, 200)
+    assert.deepEqual(JSON.parse(ok.body), { purged: 0 })
+  })
+
+  it('gives each connection an anonymous user id of its own, not the token', async () => {
+    const ana = await client()
+    const ben = await client()
+    const anaUser = (ana.welcome['user'] as { id: string }).id
+    assert.match(anaUser, /^[0-9a-f-]{36}$/)
+    assert.notEqual(anaUser, (ben.welcome['user'] as { id: string }).id)
+    ana.socket.close()
+    ben.socket.close()
+  })
+
+  it('refuses a room name that does not match, and joins a room that matches', async () => {
+    const ana = await client()
+    ana.send({ type: 'join', id: 'j1', room: 'inlay-demo:x' })
+    assert.deepEqual(await ana.next(), {
+      type: 'error',
+      ref: 'j1',
+      code: 'forbidden',
+      message: 'You cannot join this room.',
+    })
+    ana.send({ type: 'join', id: 'j2', room: 'other:abcd1234' })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    ana.send({ type: 'join', id: 'j3', room: ROOM })
+    assert.equal((await ana.next())['type'], 'ack')
+    ana.socket.close()
+  })
+
+  it('refuses a store write: the relay keeps documents only', async () => {
+    const ana = await client()
+    ana.send({ type: 'join', id: 'j1', room: ROOM })
+    await ana.next()
+    ana.send({
+      type: 'write',
+      id: 'w1',
+      room: ROOM,
+      op: { op: 'upsert', document: { data: { type: 'cards', id: '1', attributes: {} } } },
+    })
+    assert.equal((await ana.next())['type'], 'reject')
+    ana.socket.close()
+  })
+
+  it('refuses a document name that does not match', async () => {
+    const ana = await client()
+    ana.send({ type: 'join', id: 'j1', room: ROOM })
+    await ana.next()
+    ana.send({ type: 'doc-update', room: ROOM, doc: '../secrets', update: 'AAAA' })
+    assert.equal((await ana.next())['code'], 'invalid-message')
+    ana.socket.close()
+  })
+
+  it('refuses an update after the document reaches its size limit', async () => {
+    const ana = await client()
+    ana.send({ type: 'join', id: 'j1', room: ROOM })
+    await ana.next()
+    const update = 'A'.repeat(1500)
+    ana.send({ type: 'doc-update', room: ROOM, doc: 'big-yjs', update })
+    ana.send({ type: 'doc-update', room: ROOM, doc: 'big-yjs', update })
+    ana.send({ type: 'doc-update', room: ROOM, doc: 'big-yjs', update })
+    const error = await ana.next()
+    assert.equal(error['type'], 'error')
+    ana.socket.close()
+  })
+
+  it('refuses more documents in one room than the limit', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:many-docs'
+    ana.send({ type: 'join', id: 'j1', room })
+    await ana.next()
+    for (let i = 0; i <= LIMITS.maxDocsPerRoom; i++) {
+      ana.send({ type: 'doc-update', room, doc: `doc-${i}`, update: 'AAAA' })
+    }
+    assert.equal((await ana.next())['type'], 'error')
+    ana.socket.close()
+  })
+
+  it('allows a drag: one update and one awareness frame for each pointer move at 60 Hz', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:drag-test'
+    ana.send({ type: 'join', id: 'j1', room })
+    assert.equal((await ana.next())['type'], 'ack')
+    for (let i = 0; i < 60; i++) {
+      ana.send({ type: 'ping', id: `p${i}` })
+      ana.send({ type: 'ping', id: `q${i}` })
+    }
+    for (let i = 0; i < 120; i++) assert.notEqual((await ana.next())['code'], 'rate-limited')
+    ana.socket.close()
+  })
+
+  it('limits the rate of each connection', async () => {
+    const ana = await client()
+    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++)
+      ana.send({ type: 'ping', id: `p${i}` })
+    let limited = false
+    for (let i = 0; i < LIMITS.maxMessagesPerSecond + 5; i++) {
+      const message = await ana.next()
+      if (message['code'] === 'rate-limited') limited = true
+    }
+    assert.ok(limited)
+    ana.socket.close()
+  })
+
+  it('refuses a write to a room after 24 hours, also on an open connection', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:old-socket'
+    ana.send({ type: 'join', id: 'j1', room })
+    await ana.next()
+    time.advance(24 * HOUR)
+    ana.send({ type: 'doc-update', room, doc: 'poll-yjs', update: 'AAAA' })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    ana.send({ type: 'join', id: 'j2', room })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    ana.socket.close()
+  })
+})

@@ -1,0 +1,94 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import type { PgQueryable, PgRow } from '@dovetail-ts/server/postgres'
+import { DOC, ROOM, Rooms } from '../src/rooms.ts'
+import { HOUR, clock, database, storeUpdate, updates } from './helpers.ts'
+
+describe('room names', () => {
+  it('accepts only inlay-demo: and 8 to 64 lower-case letters, digits and hyphens', () => {
+    for (const room of [
+      'inlay-demo:abcd1234',
+      'inlay-demo:' + 'a'.repeat(64),
+      'inlay-demo:a1-b2-c3-d4',
+    ]) {
+      assert.ok(ROOM.test(room), room)
+    }
+    for (const room of [
+      'inlay-demo:abc',
+      'inlay-demo:' + 'a'.repeat(65),
+      'inlay-demo:ABCD1234',
+      'inlay-demo:abcd_1234',
+      'other:abcd1234',
+      ' inlay-demo:abcd1234',
+      'inlay-demo:abcd1234\n',
+      'dovetail:user:abcd1234',
+    ]) {
+      assert.equal(ROOM.test(room), false, room)
+    }
+  })
+
+  it('accepts short lower-case document names only', () => {
+    assert.ok(DOC.test('board-yjs'))
+    for (const doc of ['', 'a/b', '../x', 'A', 'x'.repeat(41)])
+      assert.equal(DOC.test(doc), false, doc)
+  })
+})
+
+describe('Rooms', () => {
+  it('allows a room for 24 hours after its first join, then refuses it and purges it', async () => {
+    const db = await database()
+    const time = clock()
+    const rooms = new Rooms(db, time.now)
+    const room = 'inlay-demo:abcd1234'
+    assert.equal(await rooms.allow(room), true)
+    await storeUpdate(db, room, 'board-yjs')
+    time.advance(23 * HOUR)
+    assert.equal(await rooms.allow(room), true)
+    time.advance(HOUR)
+    assert.equal(await rooms.allow(room), false)
+    assert.equal(await updates(db, room), 0)
+    // A second relay instance, with no memory of the room, refuses it too.
+    assert.equal(await new Rooms(db, time.now).allow(room), false)
+  })
+
+  it('refuses a name that does not match, and writes nothing for it', async () => {
+    const db = await database()
+    const rooms = new Rooms(db)
+    assert.equal(await rooms.allow('inlay-demo:x'), false)
+    const { rows } = await db.query('select * from inlay_relay_rooms')
+    assert.deepEqual(rows, [])
+  })
+
+  it('reads the database once for each room, not once for each write', async () => {
+    const db = await database()
+    let queries = 0
+    const counted: PgQueryable = {
+      query: <R extends PgRow>(text: string, params?: unknown[]) => {
+        queries++
+        return db.query<R>(text, params)
+      },
+    }
+    const time = clock()
+    const rooms = new Rooms(counted, time.now)
+    for (let i = 0; i < 50; i++) await rooms.allow('inlay-demo:abcd1234')
+    assert.equal(queries, 1)
+    // The time limit applies also to a room in memory.
+    time.advance(24 * HOUR)
+    assert.equal(await rooms.allow('inlay-demo:abcd1234'), false)
+  })
+
+  it('purges the documents of each room older than 24 hours, and not of the others', async () => {
+    const db = await database()
+    const time = clock()
+    const rooms = new Rooms(db, time.now)
+    await rooms.allow('inlay-demo:old-room')
+    await storeUpdate(db, 'inlay-demo:old-room', 'poll-yjs')
+    time.advance(12 * HOUR)
+    await rooms.allow('inlay-demo:new-room')
+    await storeUpdate(db, 'inlay-demo:new-room', 'poll-yjs')
+    time.advance(12 * HOUR)
+    assert.equal(await rooms.purgeOld(), 1)
+    assert.equal(await updates(db, 'inlay-demo:old-room'), 0)
+    assert.equal(await updates(db, 'inlay-demo:new-room'), 1)
+  })
+})
