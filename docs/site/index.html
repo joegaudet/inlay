@@ -34,6 +34,31 @@
       main a {
         color: #047857;
       }
+      .demo-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+        gap: 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+      .demo-cards a,
+      .demo-soon {
+        display: grid;
+        gap: 0.25rem;
+        height: 100%;
+        padding: 0.75rem 1rem;
+        border: 1px solid currentColor;
+        border-radius: 0.5rem;
+        margin: 0;
+        text-decoration: none;
+      }
+      .demo-soon {
+        border-style: dashed;
+      }
+      .demo-cards span {
+        color: CanvasText;
+        font-size: 0.9rem;
+      }
       @media (prefers-color-scheme: dark) {
         main a {
           color: #34d399;
@@ -52,9 +77,66 @@
       </p>
       <p>Inlay is in development. No package is on npm yet.</p>
       <p>
-        <a href="guide/getting-started/introduction.md">Guide</a> · <a href="stories/">Stories</a> ·
+        <a href="guide/getting-started/introduction.md">Guide</a> · <a href="#demos">Demos</a> ·
+        <a href="stories/">Stories</a> ·
         <a href="https://github.com/joegaudet/inlay">GitHub</a>
       </p>
+      <h2 id="demos">Demos</h2>
+      <p>
+        Each demo shows two panes on one document, so you can see a change go from one pane to the
+        other. Click "Start a room" and send the link to a second person. The room syncs through a
+        Dovetail relay for 24 hours, and needs no account. When the relay cannot be reached, the two
+        panes sync in the page.
+      </p>
+      <ul class="demo-cards">
+        <li>
+          <a href="guide/demos/board.md"
+            ><strong>Board</strong><span>Move a card between the lanes of a Lattice board.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/outline.md"
+            ><strong>Outline</strong><span>Indent, outdent and move the items of a tree.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/code.md"
+            ><strong>Code</strong
+            ><span>Type in two CodeMirror editors, and see each cursor.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/whiteboard.md"
+            ><strong>Whiteboard</strong><span>Drag the nodes and edges of a Spline flow.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/slides.md"
+            ><strong>Slides</strong><span>Choose a slide, and follow a presenter.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/poll.md"
+            ><strong>Poll</strong><span>Vote, and see the tally change in both panes.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/form.md"
+            ><strong>Form</strong><span>Fill a Formwright form with a second person.</span></a
+          >
+        </li>
+        <li>
+          <a href="guide/demos/map.md"
+            ><strong>Map</strong><span>Draw on a Meridian map, and follow a camera.</span></a
+          >
+        </li>
+        <li>
+          <p class="demo-soon">
+            <strong>Sheet</strong
+            ><span>Edit the cells of a Lattice sheet. The demo comes next.</span>
+          </p>
+        </li>
+      </ul>
     </main>
     <!-- workbench-footer: written by scripts/workbench-footer/footer.mjs; do not edit -->
     <!-- prettier-ignore -->

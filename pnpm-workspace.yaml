@@ -25,6 +25,8 @@ minimumReleaseAgeExclude:
   - '@dovetail-ts/protocol@2.0.0'
   - '@dovetail-ts/server@2.0.0'
   - '@electric-sql/pglite@0.6.3'
+  - '@dovetail-ts/core@2.0.0'
+  - '@dovetail-ts/transport-ws@2.0.0'
 
 # The ember-source pin for an Ember version run goes directly under `overrides:`. Keep
 # `overrides:` a top-level key with nothing on its line.

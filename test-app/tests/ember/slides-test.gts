@@ -122,4 +122,26 @@ module('Ember | <Inlay::Slides>', function (hooks) {
     await settled()
     await chiDeck.current.should.equal('Plan')
   })
+
+  test('two decks that see each other render, and each one sees the other (demos)', async function () {
+    const { slides, awareness: ana } = deck('Intro', 'Plan')
+    const chi = new MemoryAwareness({ id: 'chi', name: 'Chi', color: '#0f766e' })
+    // The two local states go to each other at once, as `pipeAwareness` does in one page. A state
+    // goes only when it changed, so the two copies do not send each other the same state again.
+    const mirror = (from: MemoryAwareness, to: MemoryAwareness, id: string) =>
+      from.onChange(() => {
+        const state = from.getStates().get(from.clientId)!
+        if (JSON.stringify(to.getStates().get(id)) !== JSON.stringify(state)) to.peer(id, state)
+      })
+    mirror(ana, chi, 'ana')
+    mirror(chi, ana, 'chi')
+    await render(
+      <template>
+        <Slides @slides={{slides}} @label="Ana" @awareness={{ana}} data-test-ana />
+        <Slides @slides={{slides}} @label="Chi" @awareness={{chi}} data-test-chi />
+      </template>,
+    )
+    await SlidesHarness.at(ember(), testId('ana')).people.should.deep.equal(['Chi'])
+    await SlidesHarness.at(ember(), testId('chi')).people.should.deep.equal(['Ana'])
+  })
 })
