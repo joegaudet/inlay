@@ -1,0 +1,22 @@
+# @inlay-ts/lattice
+
+## 0.1.0
+
+### Minor Changes
+
+- a4c930c: The sheet kind (I16): `sheet` in the kind registry, and `@inlay-ts/lattice/sheet` with
+  `writeSheetOps`, `readSheet` and `sheetCollab`, the `SheetCollab` of the Lattice sheet. New
+  `SheetHarness`.
+- 4fc830a: `board(map, { lane })` gives a Lattice board on a map of cards with a string rank: `items()`,
+  `add`, `move` (the `@onMove` of a `LatticeBoard`) and `onChange`. Number ranks from a board
+  before Inlay sort first, and a card that moves gets a string rank. `compareBoardRanks` sorts the
+  two kinds of rank.
+
+### Patch Changes
+
+- Updated dependencies [a4c930c]
+- Updated dependencies [bad670f]
+- Updated dependencies [f7bcf90]
+- Updated dependencies [0ff9cd4]
+- Updated dependencies [6d67af3]
+  - @inlay-ts/core@0.1.0

@@ -1,0 +1,20 @@
+# @inlay-ts/meridian
+
+## 0.1.0
+
+### Minor Changes
+
+- 9b4e65e: Co-edited maps (FR-10, FR-11). `drawSync(records)` of `@inlay-ts/meridian` keeps each feature of
+  Meridian Draw as one record by its id, and never writes a feature in progress. `<MapFollow>` of
+  `@inlay-ts/ember` owns the camera of a `<MeridianMap>`, writes it to the awareness at most 10
+  times each second, and follows the camera of a person with the follow statechart. `MapHarness`
+  reads it.
+
+### Patch Changes
+
+- Updated dependencies [a4c930c]
+- Updated dependencies [bad670f]
+- Updated dependencies [f7bcf90]
+- Updated dependencies [0ff9cd4]
+- Updated dependencies [6d67af3]
+  - @inlay-ts/core@0.1.0

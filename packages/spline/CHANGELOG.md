@@ -1,0 +1,26 @@
+# @inlay-ts/spline
+
+## 0.1.0
+
+### Minor Changes
+
+- 4ecd1d8: `splineSync(board, { origin, awareness })` binds the whiteboard records to a Spline `<Flow>`:
+  node and edge changes become record writes, a selection goes to presence only, and remote
+  changes come back as Spline changes. `toJsonCanvas` and `fromJsonCanvas` export and import JSON
+  Canvas.
+- f8f9c6c: `applyNodeChanges` and `applyEdgeChanges` of `@inlay-ts/spline` apply Spline changes to the nodes
+  and the edges of the app, for the controlled `<Flow>`. The change types accept the data of Spline
+  (`Record<string, unknown>`), and a change with data that is not JSON writes nothing.
+  `BoardLaneHarness`, `FormHarness` and `WhiteboardHarness` read a Lattice board, a Formwright form
+  and a Spline whiteboard on Inlay.
+  `formAnswers` of `@inlay-ts/formwright` takes `read`: in Ember, give `get` of `@ember/object`, so
+  that a form renders a remote change.
+
+### Patch Changes
+
+- Updated dependencies [a4c930c]
+- Updated dependencies [bad670f]
+- Updated dependencies [f7bcf90]
+- Updated dependencies [0ff9cd4]
+- Updated dependencies [6d67af3]
+  - @inlay-ts/core@0.1.0
