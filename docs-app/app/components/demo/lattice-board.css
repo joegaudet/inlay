@@ -42,3 +42,26 @@
   box-sizing: border-box;
   padding: 0.25rem;
 }
+
+/* The lanes and the cards of the demos, in the tokens of Joinery. */
+.lt-board-lane {
+  background: var(--muted, #f4f4f5);
+}
+.lt-board-lane-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.lt-board-lane-count {
+  color: var(--muted-foreground, #71717a);
+  font-weight: 500;
+}
+.lt-board-card {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border, #d4d4d8);
+  border-radius: calc(var(--radius, 0.5rem) * 0.8);
+  background: var(--card, #fff);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  cursor: grab;
+}

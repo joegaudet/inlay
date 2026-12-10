@@ -1,9 +1,7 @@
 # Installation
 
-Inlay is not on npm yet. The first release, 0.1.0, has the core, the conformance suite and the
-Lattice board.
-
-When it is on npm, add the core and the Ember package to an Ember app that uses Dovetail:
+Version 0.1.0 of each Inlay package is on npm. Add the core and the Ember package to an Ember app
+that uses Dovetail:
 
 ```sh
 pnpm add @inlay-ts/core @inlay-ts/ember

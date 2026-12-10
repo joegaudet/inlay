@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+// Captures the pictures of the landing page (docs/site/index.html) from the built guide demos:
+//
+//   - images/kinds/<kind>-<scheme>.png: the pane of Ana on the demo page of each kind;
+//   - images/hero-poster-<scheme>.png: the live demo (guide/#hero), which shows in the frame of
+//     the hero until the frame draws.
+//
+// It uses the Playwright library that is installed on the machine, not a dependency of the repo.
+// Build the site first, then run it:
+//
+//   pnpm guide:build && pnpm site:build
+//   node docs/screenshots/capture.mjs            # each kind
+//   node docs/screenshots/capture.mjs board map  # only these kinds
+import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { serve } from '../../scripts/site-links.mjs'
+
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+const SITE = join(ROOT, 'docs', 'site')
+const OUT = join(SITE, 'images')
+
+export const KINDS = [
+  'board',
+  'outline',
+  'code',
+  'whiteboard',
+  'slides',
+  'poll',
+  'form',
+  'map',
+  'sheet',
+]
+const SCHEMES = ['light', 'dark']
+
+/** The size of a picture of a kind, in CSS pixels: 16 by 10, as the card shows it. */
+const SHOT = { width: 560, height: 350 }
+
+/** The CSS that hides the contents of the guide during a capture. */
+const WIDE_PANES = `
+  .guide-layout { grid-template-columns: minmax(0, 1fr); max-width: 1200px }
+  .guide-sidebar { display: none }
+  .guide-prose { max-width: none }
+  [role='group'][aria-label^='Pane of'] { min-height: 384px }
+  .demo-pane-board { height: 330px }
+  .cm-editor { min-height: 220px }
+`
+
+/** The size of the frame of the live demo on a wide screen (site.css). */
+const HERO = { width: 736, height: 336 }
+
+/**
+ * Ben edits his pane before the capture, so the pane of Ana shows a change that came from Ben.
+ * An edit that fails leaves the sample as it is.
+ */
+const EDITS = {
+  async outline(ben) {
+    await ben.getByText('Write the PRD').click()
+  },
+  async code(ben) {
+    const line = ben.locator('.cm-line').nth(1)
+    await line.click()
+    await ben.page().keyboard.press('End')
+    const keyboard = ben.page().keyboard
+    await keyboard.type(' // Ben types here')
+    await typeMore(keyboard)
+  },
+  async poll(ben, ana) {
+    await ben.getByRole('radio', { name: /Thursday/ }).check()
+    await ana.getByRole('radio', { name: /Thursday/ }).check()
+  },
+  async form(ben) {
+    await ben.getByRole('textbox', { name: 'Place' }).fill('The noodle bar on Main Street')
+  },
+  async map(ben) {
+    const canvas = ben.locator('.demo-pane-canvas')
+    await canvas.scrollIntoViewIfNeeded()
+    // The map takes its draw tools after it loads its style.
+    await ben.page().waitForTimeout(2000)
+    const box = await canvas.boundingBox()
+    const at = (x, y) => [box.x + box.width * x, box.y + box.height * y]
+    const mouse = ben.page().mouse
+    /** Draws a shape: a click at each point. */
+    const draw = async (mode, points) => {
+      await ben.getByRole('button', { name: mode }).click()
+      for (const [x, y] of points) {
+        await mouse.click(...at(x, y))
+        await ben.page().waitForTimeout(200)
+      }
+    }
+    // The first click on the canvas gives it the focus, and draws nothing.
+    await mouse.click(...at(0.95, 0.95))
+    // A polygon closes with a click on its first point.
+    await draw('polygon', [
+      [0.2, 0.12],
+      [0.62, 0.08],
+      [0.74, 0.42],
+      [0.28, 0.48],
+      [0.2, 0.12],
+    ])
+  },
+  async slides(ben) {
+    await ben.getByRole('button', { name: 'Plan' }).click()
+  },
+}
+
+/** Ben adds two lines after the function. */
+async function typeMore(keyboard) {
+  await keyboard.press('ArrowDown')
+  await keyboard.press('End')
+  await keyboard.press('Enter')
+  await keyboard.press('Enter')
+  await keyboard.type('const total = add(2, 3)')
+  await keyboard.press('Enter')
+  await keyboard.type('console.log(total)')
+}
+
+/** Gives the page the scheme: the guide reads `.light`, and Joinery reads `.dark`. */
+async function setScheme(page, scheme) {
+  await page.evaluate(dark => {
+    document.documentElement.classList.toggle('dark', dark)
+    document.documentElement.classList.toggle('light', !dark)
+  }, scheme === 'dark')
+}
+
+async function captureKind(browser, base, kind, scheme) {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 2,
+    colorScheme: scheme,
+  })
+  const page = await context.newPage()
+  // No contents column: the panes get the width of the page, so a picture shows more.
+  await page.addInitScript(css => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style')
+      style.textContent = css
+      document.head.append(style)
+    })
+  }, WIDE_PANES)
+  await page.goto(`${base}guide/demos/${kind}.md`)
+  const pane = page.locator('[role="group"][aria-label="Pane of Ana"]')
+  const ben = page.locator('[role="group"][aria-label="Pane of Ben"]')
+  await pane.waitFor({ state: 'visible', timeout: 30000 })
+  await setScheme(page, scheme)
+  await page.waitForTimeout(1000)
+  try {
+    await EDITS[kind]?.(ben, pane)
+  } catch (error) {
+    console.warn(`${kind}: the edit of Ben failed: ${error.message.split('\n')[0]}`)
+  }
+  // The board, the sheet and the map draw after they measure their size.
+  await page.waitForTimeout(2500)
+  await pane.scrollIntoViewIfNeeded()
+  // The picture starts below the name of the pane: the card has its own title.
+  const pane_ = await pane.boundingBox()
+  const name = await pane.locator('.demo-pane-name').boundingBox()
+  const top = name ? name.y + name.height + 4 : pane_.y
+  // Inside the padding of the pane, so the picture has no border of its own.
+  const inset = 10
+  const height = Math.min(pane_.y + pane_.height - top - inset, SHOT.height)
+  // 16 by 10: a short pane gives a narrow picture, so each card is full.
+  const box = {
+    x: pane_.x + inset,
+    y: top,
+    width: Math.min(pane_.width - 2 * inset, SHOT.width, Math.round(height * 1.6)),
+    height,
+  }
+  const file = join(OUT, 'kinds', `${kind}-${scheme}.png`)
+  await page.screenshot({
+    path: file,
+    clip: box,
+  })
+  await context.close()
+  return file
+}
+
+async function captureHero(browser, base, scheme) {
+  const context = await browser.newContext({
+    viewport: HERO,
+    deviceScaleFactor: 2,
+    colorScheme: scheme,
+  })
+  const page = await context.newPage()
+  await page.goto(`${base}guide/#hero`)
+  await page.locator('[data-test-demo-panes]').waitFor({ state: 'visible', timeout: 30000 })
+  await setScheme(page, scheme)
+  await page.waitForTimeout(2000)
+  const file = join(OUT, `hero-poster-${scheme}.png`)
+  await page.screenshot({ path: file })
+  await context.close()
+  return file
+}
+
+async function main() {
+  const only = process.argv.slice(2)
+  const kinds = only.length > 0 ? KINDS.filter(kind => only.includes(kind)) : KINDS
+  mkdirSync(join(OUT, 'kinds'), { recursive: true })
+  const { server, url } = await serve(SITE)
+  const base = `${url}inlay/`
+  const browser = await chromium.launch()
+  try {
+    for (const scheme of SCHEMES) {
+      if (only.length === 0) console.log(await captureHero(browser, base, scheme))
+      for (const kind of kinds) console.log(await captureKind(browser, base, kind, scheme))
+    }
+  } finally {
+    await browser.close()
+    server.close()
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()
