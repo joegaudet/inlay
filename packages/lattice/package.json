@@ -45,14 +45,14 @@
     "@inlay-ts/core": "workspace:*"
   },
   "devDependencies": {
-    "@ember-lattice/sheet": "^1.2.0",
+    "@ember-lattice/sheet": "^1.4.0",
     "tsup": "^8.5.1"
   },
   "engines": {
     "node": ">=22.12.0"
   },
   "peerDependencies": {
-    "@ember-lattice/sheet": "^1.2.0"
+    "@ember-lattice/sheet": "^1.4.0"
   },
   "peerDependenciesMeta": {
     "@ember-lattice/sheet": {

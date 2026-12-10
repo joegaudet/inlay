@@ -16,6 +16,8 @@ class MemorySheet {
   readonly cells = new Map<string, SheetCell>()
   frozen = { rows: 0, cols: 0 }
   merges: Area[] = []
+  colSizes: Record<string, number> = {}
+  rowSizes: Record<string, number> = {}
 
   constructor(
     readonly id: string,
@@ -62,6 +64,8 @@ export class MemoryBook implements SheetBook {
       for (const { row, col, ...cell } of data.cells) sheet.update(row, col, cell)
       sheet.frozen = { ...data.frozen }
       sheet.merges = [...data.merges]
+      sheet.colSizes = { ...data.colSizes }
+      sheet.rowSizes = { ...data.rowSizes }
       book.sheets.push(sheet)
     }
     for (const { name, ref } of doc.names) book.names[name] = ref
@@ -146,6 +150,16 @@ export class MemoryBook implements SheetBook {
       case 'renameSheet':
         this.sheet(op.id).name = op.name
         return
+      case 'resizeCols':
+      case 'resizeRows': {
+        const sheet = this.sheet(op.sheet)
+        const sizes = op.type === 'resizeCols' ? sheet.colSizes : sheet.rowSizes
+        for (const [id, size] of Object.entries(op.sizes)) {
+          if (size === null) Reflect.deleteProperty(sizes, id)
+          else sizes[id] = size
+        }
+        return
+      }
     }
   }
 }

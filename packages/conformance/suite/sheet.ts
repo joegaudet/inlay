@@ -158,6 +158,49 @@ export function sheetSuite(engine: () => DocEngine): void {
       expect(doc.sheets[0]?.frozen).toEqual({ rows: 3, cols: 0 })
     })
 
+    it('keep the size of each column and row, and drop the size of a line that is gone (I23)', () => {
+      const { ana, ben } = pair()
+      writeSheetOps(ana, [
+        { type: 'resizeCols', sheet: 's1', sizes: { a: 180, b: 90 } },
+        { type: 'resizeRows', sheet: 's1', sizes: { r2: 60 } },
+        { type: 'resizeCols', sheet: 's1', sizes: { b: null } },
+        { type: 'deleteRows', sheet: 's1', ids: ['r2'] },
+        { type: 'resizeRows', sheet: 's1', sizes: { r3: 44 } },
+      ])
+      sync(ana, ben)
+      const sheet = readSheet(ben).sheets[0]
+      expect(sheet?.colSizes).toEqual({ a: 180 })
+      expect(sheet?.rowSizes).toEqual({ r3: 44 })
+    })
+
+    it('read each size in the limits of Lattice, so a bad size of a peer gives one fit size (I23)', () => {
+      const { ana } = pair()
+      writeSheetOps(ana, [
+        { type: 'resizeCols', sheet: 's1', sizes: { a: 5000, b: 99.5 } },
+        { type: 'resizeRows', sheet: 's1', sizes: { r1: 3 } },
+      ])
+      const sheet = readSheet(ana).sheets[0]
+      expect(sheet?.colSizes).toEqual({ a: 2000, b: 100 })
+      expect(sheet?.rowSizes).toEqual({ r1: 16 })
+    })
+
+    it('give a sheet with no sizes no size fields, as before (I23)', () => {
+      const { ana } = pair()
+      expect(Object.keys(readSheet(ana).sheets[0] ?? {})).not.toContain('colSizes')
+      expect(Object.keys(readSheet(ana).sheets[0] ?? {})).not.toContain('rowSizes')
+    })
+
+    it('converge after two sizes of one column at the same time, and keep other columns (I23)', () => {
+      const { ana, ben } = pair()
+      writeSheetOps(ana, [{ type: 'resizeCols', sheet: 's1', sizes: { a: 150 } }])
+      writeSheetOps(ben, [{ type: 'resizeCols', sheet: 's1', sizes: { a: 220, b: 70 } }])
+      sync(ana, ben)
+      expect(readSheet(ana)).toEqual(readSheet(ben))
+      const sizes = readSheet(ana).sheets[0]?.colSizes
+      expect([150, 220]).toContain(sizes?.['a'])
+      expect(sizes?.['b']).toBe(70)
+    })
+
     it('style each cell of a range, one cell at a time', () => {
       const { ana, ben } = pair()
       const range = { sheet: 's1', start: { row: 'r1', col: 'a' }, end: { row: 'r2', col: 'a' } }
@@ -267,6 +310,54 @@ export function sheetSuite(engine: () => DocEngine): void {
       await anas.settled()
       expect(book.value('s1', 'r1', 'a')).toBe('Early')
       anas.destroy()
+    })
+
+    it('gives each size of a drag to the peer while the drag goes on (I23)', async () => {
+      const { benBook, anas, bens, remote } = await linked()
+      await anas.apply([{ type: 'resizeCols', sheet: 's1', sizes: { a: 120 } }])
+      await settle(bens)
+      expect(benBook.sheet('s1').colSizes).toEqual({ a: 120 })
+      await anas.apply([{ type: 'resizeCols', sheet: 's1', sizes: { a: 140 } }])
+      await settle(bens)
+      expect(benBook.sheet('s1').colSizes).toEqual({ a: 140 })
+      await anas.apply([{ type: 'resizeRows', sheet: 's1', sizes: { r1: 40 } }])
+      await settle(bens)
+      expect(benBook.sheet('s1').rowSizes).toEqual({ r1: 40 })
+      expect(remote.flat().map(op => op.type)).toEqual(['resizeCols', 'resizeCols', 'resizeRows'])
+    })
+
+    it('undoes a drag (one group) as one step, and the next drag as a different step (I23)', async () => {
+      const { ana, ben } = pair()
+      pipe(ana, ben)
+      const anaBook = await MemoryBook.of(readSheet(ana))
+      const benBook = await MemoryBook.of(readSheet(ben))
+      const anas = sheetCollab(ana, anaBook)
+      const bens = sheetCollab(ben, benBook)
+      const drag = async (group: string, ...sizes: number[]) => {
+        for (const size of sizes)
+          await anas.apply([{ type: 'resizeCols', sheet: 's1', sizes: { a: size } }], { group })
+      }
+      await drag('resize 1', 110, 130, 150)
+      await drag('resize 2', 170, 190)
+      await anas.undo()
+      expect(anaBook.sheet('s1').colSizes).toEqual({ a: 150 })
+      await anas.undo()
+      expect(anaBook.sheet('s1').colSizes).toEqual({})
+      await settle(bens)
+      expect(benBook.sheet('s1').colSizes).toEqual({})
+      expect(readSheet(ana).sheets[0]?.colSizes).toBeUndefined()
+      await anas.redo()
+      expect(anaBook.sheet('s1').colSizes).toEqual({ a: 150 })
+      anas.destroy()
+      bens.destroy()
+    })
+
+    it('skips the size of a column that is not in the sheet (I23)', async () => {
+      const { anaBook, anas } = await linked()
+      await anas.apply([{ type: 'resizeCols', sheet: 's1', sizes: { nope: 200, a: 90 } }])
+      expect(anaBook.sheet('s1').colSizes).toEqual({ a: 90 })
+      await anas.apply([{ type: 'resizeCols', sheet: 'nope', sizes: { a: 90 } }])
+      expect(await anas.undo()).toEqual([{ type: 'resizeCols', sheet: 's1', sizes: { a: null } }])
     })
 
     it('shows the cursor, the range and the edited cell of the peer', async () => {
