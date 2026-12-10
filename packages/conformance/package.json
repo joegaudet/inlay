@@ -46,6 +46,7 @@
     "@dovetail-ts/crdt-loro": "^2.0.0",
     "@dovetail-ts/crdt-yjs": "^2.0.0",
     "@inlay-ts/formwright": "workspace:*",
+    "@inlay-ts/lattice": "workspace:*",
     "@inlay-ts/spline": "workspace:*",
     "fast-check": "^4.11.0",
     "tsup": "^8.5.1"

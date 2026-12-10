@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDoc, META, MemoryMap, openDoc, Records } from '../src/index.ts'
+import { createDoc, KINDS, META, MemoryMap, openDoc, Records } from '../src/index.ts'
 import type { KindHandle, RecordMap } from '../src/index.ts'
 
 function memoryHandle(capabilities: object = {}): KindHandle & { maps: Map<string, RecordMap> } {
@@ -23,6 +23,13 @@ describe('kinds', () => {
     expect(createDoc(form, 'form')).toBe(form.map('answers'))
     expect(openDoc(form, 'form')).toBe(form.map('answers'))
     expect(openDoc(handle, 'board')).not.toBeInstanceOf(Records)
+  })
+
+  it('register the sheet kind, and give the sheet the handle (I16)', () => {
+    const handle = memoryHandle()
+    expect(KINDS).toContain('sheet')
+    expect(createDoc(handle, 'sheet')).toBe(handle)
+    expect(openDoc(handle, 'sheet')).toBe(handle)
   })
 
   it('never lower the version of a document that exists (review 8)', () => {

@@ -6,7 +6,7 @@
     <title>Inlay: co-edited documents for Ember</title>
     <meta
       name="description"
-      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms and maps, on records that sync through Dovetail."
+      content="Inlay gives Ember apps co-edited boards, outlines, code, whiteboards, slides, polls, forms, maps and sheets, on records that sync through Dovetail."
     />
     <link rel="canonical" href="https://joegaudet.com/inlay/" />
     <meta name="theme-color" content="#047857" />
@@ -41,8 +41,7 @@
         padding: 0;
         list-style: none;
       }
-      .demo-cards a,
-      .demo-soon {
+      .demo-cards a {
         display: grid;
         gap: 0.25rem;
         height: 100%;
@@ -51,9 +50,6 @@
         border-radius: 0.5rem;
         margin: 0;
         text-decoration: none;
-      }
-      .demo-soon {
-        border-style: dashed;
       }
       .demo-cards span {
         color: CanvasText;
@@ -71,9 +67,9 @@
       <img src="logo.svg" alt="" width="64" height="64" />
       <h1>Inlay</h1>
       <p>
-        Co-edited documents for Ember: boards, outlines, code, whiteboards, slides, polls, forms and
-        maps. Each document is a set of records with a string rank, and the records sync through a
-        Dovetail CRDT engine.
+        Co-edited documents for Ember: boards, outlines, code, whiteboards, slides, polls, forms,
+        maps and sheets. Each document is a set of records with a string rank, and the records sync
+        through a Dovetail CRDT engine.
       </p>
       <p>Inlay is in development. No package is on npm yet.</p>
       <p>
@@ -131,10 +127,9 @@
           >
         </li>
         <li>
-          <p class="demo-soon">
-            <strong>Sheet</strong
-            ><span>Edit the cells of a Lattice sheet. The demo comes next.</span>
-          </p>
+          <a href="guide/demos/sheet.md"
+            ><strong>Sheet</strong><span>Edit the cells of a Lattice sheet, with formulas.</span></a
+          >
         </li>
       </ul>
     </main>

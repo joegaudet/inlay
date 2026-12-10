@@ -4,7 +4,7 @@ Co-edited documents for Ember. Inlay is a tool of
 [Ember Workbench](https://ember-workbench.dev/).
 
 Each kind of document is a set of records with a string rank: a board, an outline, code, a
-whiteboard, slides, a poll, a form and a map. The records sync through a
+whiteboard, slides, a poll, a form, a map and a sheet. The records sync through a
 [Dovetail](https://ember-workbench.dev/dovetail/) CRDT engine: Yjs, Loro or Automerge.
 `@inlay-ts/core` has no runtime dependency on Dovetail. It reads and writes a map, and a
 Dovetail `SharedMap` is such a map.
@@ -21,7 +21,7 @@ Inlay is in development. No package is on npm yet. The plan is in [docs/plan.md]
 | `@inlay-ts/conformance`  | The record convergence suite, on each Dovetail CRDT engine.    |
 | `@inlay-ts/ember`        | The outline, poll, slides and presence components, on Joinery. |
 | `@inlay-ts/test-support` | `InlayHarness` and the harnesses of the components.            |
-| `@inlay-ts/lattice`      | The Lattice board on records (private until I5).               |
+| `@inlay-ts/lattice`      | The Lattice board and sheet (`@inlay-ts/lattice/sheet`).       |
 | `@inlay-ts/codemirror`   | Co-edited code in CodeMirror (private until I7).               |
 | `@inlay-ts/formwright`   | Co-edited form answers (private until I10).                    |
 | `@inlay-ts/spline`       | Co-edited Spline whiteboards (private until I11).              |

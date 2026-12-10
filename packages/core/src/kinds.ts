@@ -20,6 +20,7 @@ export const KINDS = [
   'poll',
   'form',
   'map',
+  'sheet',
 ] as const
 
 export type Kind = (typeof KINDS)[number]
@@ -38,7 +39,8 @@ export interface KindHandle {
  * `records:<kind>`, and a poll gives its `Poll`. A board gives the map of its cards, for `board()`
  * of `@inlay-ts/lattice`: a card has no parent and can have a number rank. A form gives the map
  * `answers`, for `formAnswers` of `@inlay-ts/formwright`. Code gives the handle: its text comes
- * from the engine (`DocHandle.text` of Dovetail 2.0, work item I7).
+ * from the engine (`DocHandle.text` of Dovetail 2.0, work item I7). A sheet gives the handle: its
+ * sheets, cells and settings are in several maps, for `sheetCollab` of `@inlay-ts/lattice/sheet`.
  */
 export interface KindModels {
   board: RecordMap
@@ -49,6 +51,7 @@ export interface KindModels {
   poll: Poll
   form: RecordMap
   map: Records
+  sheet: KindHandle
 }
 
 const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
@@ -60,6 +63,7 @@ const MODELS: { [K in Kind]: (handle: KindHandle) => KindModels[K] } = {
   poll: handle => new Poll(handle),
   form: handle => handle.map('answers'),
   map: handle => new Records(handle.map('records:map')),
+  sheet: handle => handle,
 }
 
 /** The error for a document that is not of the expected kind, or of a newer version. */

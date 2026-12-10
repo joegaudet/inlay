@@ -8,6 +8,7 @@ import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
 import { BoardDemo, MapDemo, SlidesDemo, WhiteboardDemo } from '../components/demo/rich.gts'
+import { SheetDemo } from '../components/demo/sheet.gts'
 
 export default class ApplicationRoute extends Route {
   @service declare router: RouterService
@@ -29,6 +30,7 @@ export default class ApplicationRoute extends Route {
         MapDemo,
         OutlineDemo,
         PollDemo,
+        SheetDemo,
         SlidesDemo,
         WhiteboardDemo,
       },

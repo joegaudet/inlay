@@ -13,6 +13,7 @@ import {
   MapHarness,
   OutlineHarness,
   PollHarness,
+  SheetHarness,
   SlidesHarness,
   WhiteboardHarness,
 } from '@inlay-ts/test-support'
@@ -77,6 +78,11 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
     const code = CodeHarness.at(ember(), testId('inlay-code'), BEN)
     // The harness reads the text of the lines, without the line ends.
     await code.code.should.equal('function add(a, b) {  return a + b}')
+  },
+  sheet: async () => {
+    const sheet = SheetHarness.at(ember(), role('group', { name: 'Sheet of Ben' }), BEN)
+    await sheet.waitForCell('Laptops')
+    await sheet.cells.should.contain('Laptops')
   },
   map: async () => {
     const map = MapHarness.at(ember(), testId('inlay-map'), BEN)
