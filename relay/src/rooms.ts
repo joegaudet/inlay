@@ -12,6 +12,12 @@ export const DOC = /^[a-z0-9-]{1,40}$/
 /** The time limit of a room, in ms: 24 hours. */
 export const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000
 
+/** The time after which the purge deletes the row of a room, in ms: 48 hours. */
+export const ROOM_ROW_LIFETIME_MS = 2 * ROOM_LIFETIME_MS
+
+/** The new rooms of 24 hours, for all the instances together. */
+export const MAX_ROOMS = 10_000
+
 /** The table of the rooms. The Dovetail tables come from `migrate` of `@dovetail-ts/server`. */
 export const ROOMS_SCHEMA = [
   `create table if not exists inlay_relay_rooms (
@@ -27,12 +33,40 @@ export class Rooms {
   /** The old rooms that this instance purged. */
   readonly #purged = new Set<string>()
 
+  /** The members of each room on this instance. */
+  readonly #members = new Map<string, number>()
+
   readonly db: PgQueryable
   readonly now: () => number
+  readonly maxRooms: number
 
-  constructor(db: PgQueryable, now: () => number = Date.now) {
+  constructor(db: PgQueryable, now: () => number = Date.now, options: { maxRooms?: number } = {}) {
     this.db = db
     this.now = now
+    this.maxRooms = options.maxRooms ?? MAX_ROOMS
+  }
+
+  /** The rooms that this instance keeps in memory. */
+  get size(): number {
+    return this.#created.size
+  }
+
+  /** A member joins `room` on this instance. */
+  enter(room: string): void {
+    this.#members.set(room, (this.#members.get(room) ?? 0) + 1)
+  }
+
+  /** A member of `room` goes. After the last one, the instance forgets the room: true. */
+  leave(room: string): boolean {
+    const members = (this.#members.get(room) ?? 1) - 1
+    if (members > 0) {
+      this.#members.set(room, members)
+      return false
+    }
+    this.#members.delete(room)
+    this.#created.delete(room)
+    this.#purged.delete(room)
+    return true
   }
 
   /** Makes the table of the rooms when it is not there. */
@@ -49,13 +83,28 @@ export class Rooms {
     if (!ROOM.test(room)) return false
     let created = this.#created.get(room)
     if (created === undefined) {
+      // A new row only when the rooms of the last 24 hours are under the limit. The count is in
+      // the same statement, so all the instances share it.
       const { rows } = await this.db.query<{ created_at: Date | string }>(
-        `insert into inlay_relay_rooms (room, created_at) values ($1, $2)
-         on conflict (room) do update set room = excluded.room
-         returning created_at`,
-        [room, new Date(this.now()).toISOString()],
+        `with inserted as (
+           insert into inlay_relay_rooms (room, created_at)
+           select $1, $2
+           where (select count(*) from inlay_relay_rooms where created_at > $3) < $4
+           on conflict (room) do nothing
+           returning created_at
+         )
+         select created_at from inserted
+         union all
+         select created_at from inlay_relay_rooms where room = $1`,
+        [
+          room,
+          new Date(this.now()).toISOString(),
+          new Date(this.now() - ROOM_LIFETIME_MS).toISOString(),
+          this.maxRooms,
+        ],
       )
-      created = rows[0] ? new Date(rows[0].created_at).getTime() : this.now()
+      if (!rows[0]) return false
+      created = new Date(rows[0].created_at).getTime()
       this.#created.set(room, created)
     }
     if (this.now() - created < ROOM_LIFETIME_MS) return true
@@ -76,6 +125,9 @@ export class Rooms {
       [before],
     )
     for (const { room } of rows) await this.purge(room)
+    await this.db.query('delete from inlay_relay_rooms where created_at <= $1', [
+      new Date(this.now() - ROOM_ROW_LIFETIME_MS).toISOString(),
+    ])
     return rows.length
   }
 

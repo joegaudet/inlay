@@ -23,7 +23,11 @@ bus (Lumberyard ADR-0007).
 
 - **Where.** The relay is the private workspace app `relay/` (`inlay-relay`). It is not a
   package, and it is not published. It is one Vercel Function, `relay/api/index.ts`, which
-  exports the Node HTTP server of `createRelay`. `relay/vercel.json` has the routes and the cron.
+  exports the Node HTTP server of `createRelay`.
+- **Build.** `relay/scripts/vercel-build.ts` bundles `api/index.ts` with esbuild into the Build
+  Output API (`.vercel/output`), as Lumberyard does. Its `.vc-config.json` sets `maxDuration`
+  300, and its `config.json` has the route of each path and the cron. `relay/vercel.json` sets
+  only the install and the build command. A test builds the output and loads the bundle.
 - **Plan and duration.** The Vercel team is on the Hobby plan. The function runs for 300 s or
   less (`maxDuration` 300, the Hobby limit). The daily cron is in the Hobby limits.
 - **Reconnect.** A WebSocket closes when its function stops at 300 s. The Dovetail client then
@@ -40,30 +44,38 @@ bus (Lumberyard ADR-0007).
   `^inlay-demo:[a-z0-9-]{8,64}$`, for 24 hours after its first join. The table
   `inlay_relay_rooms` keeps the time of the first join. After 24 hours, the relay refuses the room
   on each join and each write, also on a connection that is open, and deletes its documents. The
-  row of the room stays, so the name stays refused. Each instance keeps the time of a room in
-  memory, so a write does not read the database.
+  row of the room stays for 48 hours, so the name stays refused. Each instance keeps the time of
+  a room in memory while the room has members, so a write does not read the database.
+  The relay makes 10,000 new rooms or fewer in 24 hours, for all the instances. The count is in
+  the insert statement.
 - **Purge.** Vercel Cron calls `GET /api/cron/purge` one time each day. The route needs the
   header `Authorization: Bearer $CRON_SECRET`. It deletes the documents of each room that is older
-  than 24 hours.
+  than 24 hours, and the rows of the rooms older than 48 hours.
 - **Content.** The relay keeps CRDT documents only, and it does not read them:
   - `handleWrite` refuses each store write with 403.
   - `validateUpdate` and the store refuse a document name that does not match
     `^[a-z0-9-]{1,40}$`.
-  - A room keeps 16 documents or fewer.
+  - A room keeps 16 documents or fewer. The store counts them in the database, so the limit
+    applies to all the instances together.
+  - A doc sync of a room older than 24 hours gives nothing.
   - A document keeps 1 MiB or less, as `PostgresDocPersistence` counts it: the bytes of the
     base64 text of its updates (about 768 KiB of binary updates). An update over the limit gets
     an error, and the document does not change.
   - A frame has 256 KiB or less.
-  - The awareness states pass through the relay with the default check of Dovetail, which sets
-    `state.user.id` to the anonymous id of the connection.
+  - An awareness state has 2 KiB or less, its room must be younger than 24 hours, and the colour
+    of its user must be a hex colour, because a client can put the colour into a style. The
+    relay sets `state.user.id` to the anonymous id of the connection.
 - **Rate.** A connection can send 150 frames each second, and join 4 rooms. A drag sends one
   update and one awareness frame for each pointer move, so a drag at 60 Hz sends 120 frames. An instance keeps 500
   connections or fewer.
+- **Paths.** Only two paths are open: the WebSocket upgrade on `/ws` and the purge. Each other
+  request and upgrade gets 404, so the HTTP routes of Dovetail (`/sse`, the notifications) stay
+  closed. A client can forge an `Origin` header, so the Origin check does not protect them.
 - **Origin.** Only `https://joegaudet.com`, `https://ember-workbench.dev` and
-  `http://localhost:<port>` can use the relay. The relay checks the `Origin` header of each HTTP
-  request (and answers with `Access-Control-Allow-Origin`) and of each WebSocket upgrade, before
-  the Dovetail routes see them. A request with no `Origin` or a different one gets 403. The purge
-  route has no Origin check, because Vercel Cron sends none, and it needs the secret.
+  `http://localhost:<port>` can open the WebSocket. An upgrade with no `Origin` or a different
+  one gets 403. The purge has no Origin check, because Vercel Cron sends none, and it needs the
+  secret.
+- **Settings.** The function does not start without `DATABASE_URL` and `DATABASE_LISTEN_URL`.
 - **Tests.** The tests use PGlite for Postgres, and a real HTTP server on a free port. They run
   with `node --test` (`pnpm --filter inlay-relay test`). They are not in `pnpm gate`, because the
   gate script is a shared file. `pnpm gate` type-checks the relay.

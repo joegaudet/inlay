@@ -44,6 +44,17 @@ describe('kinds', () => {
     expect(handle.map(META).get('version')).toBe(1)
   })
 
+  it('write the version before the kind, so that a peer that sees the kind can open the document', () => {
+    const handle = memoryHandle()
+    const meta = handle.map(META)
+    const versionAtKind: unknown[] = []
+    meta.onChange(keys => {
+      if (keys.includes('kind')) versionAtKind.push(meta.get('version'))
+    })
+    createDoc(handle, 'outline')
+    expect(versionAtKind).toEqual([1])
+  })
+
   it('do not change the version of a newer document, and refuse it (review 8)', () => {
     const handle = memoryHandle()
     createDoc(handle, 'outline')

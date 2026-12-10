@@ -6,7 +6,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { createDovetailServer, nodeServer } from '@dovetail-ts/server'
-import type { DovetailServer, ServerLimits, User } from '@dovetail-ts/server'
+import type { DovetailServer, DovetailServerOptions, ServerLimits, User } from '@dovetail-ts/server'
 import { PostgresDocPersistence, PostgresServerBus } from '@dovetail-ts/server/postgres'
 import type { PgListener, PgQueryable } from '@dovetail-ts/server/postgres'
 import { LimitedDocs } from './docs.ts'
@@ -35,6 +35,15 @@ export const LIMITS = {
 /** The path of the purge that Vercel Cron calls. */
 export const PURGE_PATH = '/api/cron/purge'
 
+/** The path of the WebSocket of the demo rooms (`${url}/ws` in `docs-app/app/demos/room.ts`). */
+export const SOCKET_PATH = '/ws'
+
+/** The bytes of one awareness state, as JSON. A demo state is about 200 bytes. */
+export const MAX_AWARENESS_BYTES = 2048
+
+/** The colour of a person: a hex colour only, because the client can put it into a style. */
+export const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+
 export interface RelayOptions {
   /** A `pg.Pool`, or PGlite in the tests. */
   db: PgQueryable
@@ -58,6 +67,26 @@ export interface Relay {
 }
 
 const REFUSED = 'HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
+const NOT_FOUND = 'HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'
+
+/** An awareness state, as Dovetail gives it to `authorizeAwareness`. */
+type JsonObject = Parameters<NonNullable<DovetailServerOptions['authorizeAwareness']>>[2]
+
+const pathOf = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://relay').pathname
+
+/**
+ * The awareness state to relay, or false. It must be small, and the colour of its user must be a
+ * hex colour. The user id is the id of the connection, as the default of Dovetail sets it.
+ */
+export function checkAwareness(user: User | null, state: JsonObject): JsonObject | false {
+  if (Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_BYTES) return false
+  const person = state['user']
+  if (person === undefined) return state
+  if (typeof person !== 'object' || person === null || Array.isArray(person)) return false
+  const color = person['color']
+  if (color !== undefined && (typeof color !== 'string' || !COLOR.test(color))) return false
+  return user ? { ...state, user: { ...person, id: user.id } } : state
+}
 
 function sameSecret(given: string | undefined, secret: string | undefined): boolean {
   if (!secret || !given) return false
@@ -72,12 +101,29 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   const bus = await PostgresServerBus.open({ db, listener, channel: 'inlay_relay', onError })
   const { maxDocBytes, maxDocsPerRoom, ...limits } = LIMITS
   const serverLimits: Partial<ServerLimits> = limits
+  const docs = new LimitedDocs(
+    new PostgresDocPersistence(db, { maxDocBytes: options.maxDocBytes ?? maxDocBytes }),
+    db,
+    maxDocsPerRoom,
+    rooms,
+  )
   const server = createDovetailServer<User>({
     // Each connection is a new anonymous user. The token of the client is not used.
     authenticate: () => ({ id: randomUUID() }),
     allowAnonymous: true,
     // Each join and each write: the room name, and the 24 hours of the room.
-    authorize: (_user, room) => rooms.allow(room),
+    authorize: async (_user, room, action) => {
+      const allowed = await rooms.allow(room)
+      if (allowed && action === 'join') rooms.enter(room)
+      return allowed
+    },
+    // The memory of a room goes with its last member on this instance.
+    onSessionEnd: session => {
+      for (const room of session.rooms) if (rooms.leave(room)) docs.forget(room)
+    },
+    // Each awareness state: the room and its 24 hours, the size and the colour.
+    authorizeAwareness: async (user, room, state) =>
+      (await rooms.allow(room)) && checkAwareness(user, state),
     // The relay keeps CRDT documents only. A store write has no place on the relay.
     handleWrite: () => ({
       ok: false,
@@ -85,22 +131,14 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
       errors: [{ status: '403', title: 'The demo relay keeps documents only.' }],
     }),
     validateUpdate: (_update, context) => DOC.test(context.doc),
-    docs: new LimitedDocs(
-      new PostgresDocPersistence(db, { maxDocBytes: options.maxDocBytes ?? maxDocBytes }),
-      db,
-      maxDocsPerRoom,
-    ),
+    docs,
     limits: serverLimits,
     bus,
     onError,
   })
 
   const http = nodeServer(server, { path: '/' }) as Server
-  // Put the Origin check before the listeners of the Dovetail routes and of the WebSocket.
-  const requests = http.listeners('request') as ((
-    req: IncomingMessage,
-    res: ServerResponse,
-  ) => void)[]
+  // Only the purge and the WebSocket are open. The Origin check comes before the WebSocket.
   const upgrades = http.listeners('upgrade') as ((
     req: IncomingMessage,
     socket: Duplex,
@@ -110,8 +148,7 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
   http.removeAllListeners('upgrade')
 
   http.on('request', (req: IncomingMessage, res: ServerResponse) => {
-    const path = new URL(req.url ?? '/', 'http://relay').pathname
-    if (path === PURGE_PATH) {
+    if (pathOf(req) === PURGE_PATH) {
       // Vercel Cron sends no Origin. It sends the secret.
       if (!sameSecret(req.headers.authorization, cronSecret)) {
         res.writeHead(401).end()
@@ -129,27 +166,16 @@ export async function createRelay(options: RelayOptions): Promise<Relay> {
       )
       return
     }
-    const origin = req.headers.origin
-    if (!allowedOrigin(origin)) {
-      res.writeHead(403).end()
-      return
-    }
-    res.setHeader('access-control-allow-origin', origin)
-    res.setHeader('vary', 'Origin')
-    if (req.method === 'OPTIONS') {
-      res
-        .writeHead(204, {
-          'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'authorization, content-type',
-          'access-control-max-age': '600',
-        })
-        .end()
-      return
-    }
-    for (const listener of requests) listener.call(http, req, res)
+    // The demos use the WebSocket only. Each other route of Dovetail stays closed.
+    res.writeHead(404).end()
   })
 
   http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (pathOf(req) !== SOCKET_PATH) {
+      socket.end(NOT_FOUND)
+      socket.destroy()
+      return
+    }
     if (!allowedOrigin(req.headers.origin)) {
       socket.end(REFUSED)
       socket.destroy()

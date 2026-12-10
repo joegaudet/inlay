@@ -60,6 +60,17 @@ export interface PaneLink {
   stop(): void
 }
 
+/** The handles of the panes on the page. A handle that the page no longer shows is destroyed. */
+export class PaneHandles {
+  #handles: readonly DocHandle[] = []
+
+  /** Keeps `handles`, and destroys the handles that were there before. */
+  replace(handles: readonly DocHandle[] = []): void {
+    for (const handle of this.#handles) handle.destroy()
+    this.#handles = handles
+  }
+}
+
 /** Syncs the two panes in the page, as a room does. */
 export function linkInPage(left: DocHandle, right: DocHandle): PaneLink {
   sync(left, right)

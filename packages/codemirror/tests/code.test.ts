@@ -7,8 +7,8 @@ import { automergeEngine } from '@dovetail-ts/crdt-automerge'
 import { loroEngine } from '@dovetail-ts/crdt-loro'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
-import { pipe } from '@inlay-ts/conformance'
-import { codeSync, mountCode } from '../src/index.ts'
+import { pipe, pipeAwareness } from '@inlay-ts/conformance'
+import { codeSync, mountCode, safeAwareness } from '../src/index.ts'
 
 const open: DocHandle[] = []
 const stops: (() => void)[] = []
@@ -87,5 +87,19 @@ describe('mountCode label', () => {
     const element = document.createElement('div')
     stops.push(mountCode(a)(element, 'main.js'))
     expect(element.querySelector('[role="textbox"]')?.getAttribute('aria-label')).toBe('main.js')
+  })
+})
+
+describe('safeAwareness', () => {
+  it('gives a remote colour to CodeMirror only when it is a hex colour', () => {
+    const { a, b } = peers()
+    stops.push(pipeAwareness(a.awareness, b.awareness))
+    const bad = 'red;background:url(https://evil.example/x)'
+    b.awareness.setLocalStateField('user', { name: 'Ben', color: bad, colorLight: bad })
+    const states = safeAwareness((a as YjsDocHandle).yAwareness).getStates()
+    const ben = [...states.values()].find(state => state['user']?.name === 'Ben')
+    expect(ben?.['user']).toEqual({ name: 'Ben', color: '#30bced', colorLight: '#30bced33' })
+    const ana = [...states.values()].find(state => state['user']?.name === 'Ana')
+    expect(ana?.['user']).toMatchObject({ color: '#1d4ed8', colorLight: '#1d4ed833' })
   })
 })

@@ -4,12 +4,10 @@
 import pg from 'pg'
 import { migrate, pgListener } from '@dovetail-ts/server/postgres'
 import { createRelay } from '../src/relay.ts'
+import { readEnv } from '../src/env.ts'
 import { Rooms } from '../src/rooms.ts'
 
-const url = process.env['DATABASE_URL']
-if (!url) throw new Error('Set DATABASE_URL: the relay keeps its documents in Postgres.')
-// LISTEN needs a direct connection: a pooler in transaction mode (the pooled URL of Neon) drops it.
-const listenUrl = process.env['DATABASE_LISTEN_URL'] ?? url
+const { url, listenUrl, cronSecret } = readEnv(process.env)
 const onError = (error: unknown) => console.error(error)
 
 const db = new pg.Pool({ connectionString: url, max: 5 })
@@ -26,6 +24,6 @@ const listener = pgListener(
   { onError },
 )
 
-const relay = await createRelay({ db, listener, cronSecret: process.env['CRON_SECRET'], onError })
+const relay = await createRelay({ db, listener, cronSecret, onError })
 
 export default relay.http

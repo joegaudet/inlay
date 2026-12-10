@@ -12,6 +12,45 @@ import { yCollab } from 'y-codemirror.next'
 /** The name of the text of a code document. */
 export const CODE_TEXT = 'code'
 
+type YAwareness = YjsDocHandle['yAwareness']
+
+/** A hex colour: y-codemirror.next puts the colour of a person into a `style` attribute. */
+const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
+const LIGHT = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const FALLBACK = '#30bced'
+
+/** The `user` of a state, with a safe `color` and `colorLight`. */
+function safeUser(user: unknown): unknown {
+  if (typeof user !== 'object' || user === null) return user
+  const color = Reflect.get(user, 'color')
+  const light = Reflect.get(user, 'colorLight')
+  const safe = typeof color === 'string' && COLOR.test(color) ? color : FALLBACK
+  const safeLight = typeof light === 'string' && LIGHT.test(light) ? light : `${safe}33`
+  return { ...user, color: safe, colorLight: safeLight }
+}
+
+/**
+ * The awareness for `yCollab`: the same object, but `getStates()` gives each user a safe colour.
+ * A peer writes its own state, so the relay and the in-page path both pass through this check.
+ */
+export function safeAwareness(awareness: YAwareness): YAwareness {
+  return new Proxy(awareness, {
+    get(target, key) {
+      if (key === 'getStates') {
+        return () =>
+          new Map(
+            [...target.getStates()].map(([id, state]) => [
+              id,
+              'user' in state ? { ...state, user: safeUser(state['user']) } : state,
+            ]),
+          )
+      }
+      const value: unknown = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
 export interface CodeOptions {
   /** The name of the text in the document. Default `code`. */
   name?: string
@@ -34,7 +73,7 @@ export function codeSync(handle: DocHandle, options: CodeOptions = {}): Extensio
     throw new TypeError(`The code kind needs a Yjs document, not a "${handle.engine.name}" one.`)
   }
   const text = handle.doc.getText(options.name ?? CODE_TEXT)
-  return yCollab(text, handle.yAwareness)
+  return yCollab(text, safeAwareness(handle.yAwareness))
 }
 
 /**

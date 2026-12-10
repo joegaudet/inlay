@@ -140,53 +140,64 @@ const finite = (value: JsonValue | undefined): value is number =>
 const plain = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** A valid element of a record, with its kind. */
+type Read = { element: 'node'; item: WhiteboardNode } | { element: 'edge'; item: WhiteboardEdge }
+
+/** The type of a record: absent, one of `types`, or false when it is not a known type. */
+function readType(record: DocRecord, types: readonly string[]): string | undefined | false {
+  const type = record['type']
+  if (type === undefined) return undefined
+  return typeof type === 'string' && types.includes(type) ? type : false
+}
+
+const size = (value: JsonValue | undefined) => value === undefined || (finite(value) && value >= 0)
+
+function readNode(record: DocRecord, types: readonly string[]): WhiteboardNode | null {
+  const { position, data, width, height } = record
+  const type = readType(record, types)
+  if (type === false || !plain(position) || !plain(data)) return null
+  const { x, y } = position
+  if (!finite(x) || !finite(y) || !size(width) || !size(height)) return null
+  const node: WhiteboardNode = { id: record.id, position: { x, y }, data }
+  if (type !== undefined) node.type = type
+  if (finite(width)) node.width = width
+  if (finite(height)) node.height = height
+  return node
+}
+
+function readEdge(record: DocRecord, types: readonly string[]): WhiteboardEdge | null {
+  const { source, target, sourceHandle, targetHandle, label, data } = record
+  const type = readType(record, types)
+  const handle = (value: JsonValue | undefined) =>
+    value === undefined || value === null || typeof value === 'string'
+  if (type === false || typeof source !== 'string' || typeof target !== 'string') return null
+  if (!handle(sourceHandle) || !handle(targetHandle)) return null
+  if (label !== undefined && typeof label !== 'string') return null
+  if (data !== undefined && !plain(data)) return null
+  const edge: WhiteboardEdge = { id: record.id, source, target }
+  if (type !== undefined) edge.type = type
+  if (sourceHandle === null || typeof sourceHandle === 'string') edge.sourceHandle = sourceHandle
+  if (targetHandle === null || typeof targetHandle === 'string') edge.targetHandle = targetHandle
+  if (typeof label === 'string') edge.label = label
+  if (plain(data)) edge.data = data
+  return edge
+}
+
 /**
  * The Spline element of a record, or null when the record is not a valid element. A record from
  * a peer is not trusted: Spline puts sizes into a style and looks up the type as a component, so
  * the element gets only the known fields, each with a type check. Other fields stay out.
  */
-function readElement(
-  record: DocRecord,
-  types: Record<Element, readonly string[]>,
-): WhiteboardNode | WhiteboardEdge | null {
-  const element = record['element']
-  if (element !== 'node' && element !== 'edge') return null
-  const type = record['type']
-  if (type !== undefined && !(typeof type === 'string' && types[element].includes(type))) {
-    return null
+function readElement(record: DocRecord, types: Record<Element, readonly string[]>): Read | null {
+  if (record['element'] === 'node') {
+    const item = readNode(record, types.node)
+    return item && { element: 'node', item }
   }
-  const optional = (out: JsonObject, field: string, ok: (value: JsonValue) => boolean) => {
-    const value = record[field]
-    if (value === undefined) return true
-    if (!ok(value)) return false
-    out[field] = value
-    return true
+  if (record['element'] === 'edge') {
+    const item = readEdge(record, types.edge)
+    return item && { element: 'edge', item }
   }
-  if (element === 'node') {
-    const { position, data } = record
-    if (!plain(position) || !finite(position['x']) || !finite(position['y'])) return null
-    if (!plain(data)) return null
-    const out: JsonObject = {
-      id: record.id,
-      position: { x: position['x'], y: position['y'] },
-      data,
-    }
-    const size = (value: JsonValue) => finite(value) && value >= 0
-    if (!optional(out, 'type', () => true)) return null
-    if (!optional(out, 'width', size) || !optional(out, 'height', size)) return null
-    return out as unknown as WhiteboardNode
-  }
-  const { source, target } = record
-  if (typeof source !== 'string' || typeof target !== 'string') return null
-  const out: JsonObject = { id: record.id, source, target }
-  const handle = (value: JsonValue) => value === null || typeof value === 'string'
-  const ok =
-    optional(out, 'type', () => true) &&
-    optional(out, 'sourceHandle', handle) &&
-    optional(out, 'targetHandle', handle) &&
-    optional(out, 'label', value => typeof value === 'string') &&
-    optional(out, 'data', plain)
-  return ok ? (out as unknown as WhiteboardEdge) : null
+  return null
 }
 
 /**
@@ -202,17 +213,14 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     edge: [...EDGE_TYPES, ...(options.edgeTypes ?? [])],
   }
   const read = (record: DocRecord) => readElement(record, types)
-  const elements = (element: Element) =>
-    board
-      .children(null)
-      .filter(record => record['element'] === element)
-      .flatMap(record => read(record) ?? [])
+  const reads = () => board.children(null).flatMap(record => read(record) ?? [])
   const selected = new Set<string>()
   const listeners = new Set<(changes: SplineChanges) => void>()
   /** The kind of each valid element that Spline has. */
   const known = new Map<string, Element>()
   for (const record of board.all()) {
-    if (read(record)) known.set(record.id, record['element'] as Element)
+    const found = read(record)
+    if (found) known.set(record.id, found.element)
   }
 
   const select = (id: string, on: boolean) => {
@@ -266,24 +274,24 @@ export function splineSync(board: Records, options: SplineSyncOptions = {}): Spl
     const edges: SplineChanges['edges'] = []
     for (const id of ids) {
       const record = board.get(id)
-      const item = record ? read(record) : null
+      const found = record ? read(record) : null
       const before = known.get(id)
-      if (item) known.set(id, record!['element'] as Element)
+      if (found) known.set(id, found.element)
       else known.delete(id)
       if (from === origin) continue
-      const element = item ? (record!['element'] as Element) : before
-      if (!element) continue
-      const out = (element === 'node' ? nodes : edges) as SplineChanges['nodes' | 'edges']
-      if (!item) out.push({ type: 'remove', id })
-      else out.push({ type: before ? 'replace' : 'add', id, item } as never)
+      const type = before ? 'replace' : 'add'
+      if (found?.element === 'node') nodes.push({ type, id, item: found.item })
+      else if (found?.element === 'edge') edges.push({ type, id, item: found.item })
+      else if (before === 'node') nodes.push({ type: 'remove', id })
+      else if (before === 'edge') edges.push({ type: 'remove', id })
     }
     if (nodes.length || edges.length) for (const listener of listeners) listener({ nodes, edges })
   })
 
   return {
     board,
-    nodes: () => elements('node') as WhiteboardNode[],
-    edges: () => elements('edge') as WhiteboardEdge[],
+    nodes: () => reads().flatMap(found => (found.element === 'node' ? [found.item] : [])),
+    edges: () => reads().flatMap(found => (found.element === 'edge' ? [found.item] : [])),
     onNodesChange(changes) {
       for (const change of changes) {
         if (common('node', change)) continue

@@ -15,6 +15,7 @@ import {
   ENGINES,
   connectRoom,
   createHandle,
+  PaneHandles,
   linkInPage,
   newRoomId,
   readHash,
@@ -70,8 +71,14 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
   @tracked room: string | null = null
   @tracked engine: EngineName = 'yjs'
   @tracked panes: { left: DocHandle; right: DocHandle } | null = null
+
+  /** The panes as a list of zero or one item, for the `each` of the template. */
+  get paneSets(): { left: DocHandle; right: DocHandle }[] {
+    return this.panes ? [this.panes] : []
+  }
   @tracked copied = false
   #link: PaneLink | null = null
+  readonly #handles = new PaneHandles()
   #load = 0
 
   constructor(owner: Owner, args: DemoRoomSignature['Args']) {
@@ -81,6 +88,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     registerDestructor(this, () => {
       stop()
       this.#link?.stop()
+      this.#handles.replace()
     })
   }
 
@@ -121,6 +129,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
     this.#link?.stop()
     this.#link = null
     this.panes = null
+    this.#handles.replace()
     this.copied = false
     const { room, engine } = readHash(this.location.hash)
     this.room = room
@@ -132,7 +141,13 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       [left, right][index]?.awareness.setLocalStateField('user', user),
     )
     const stale = () => load !== this.#load || isDestroying(this)
-    if (stale()) return
+    /** A newer open or the destructor won: this open stops what it started. */
+    const drop = (started: PaneLink | null) => {
+      started?.stop()
+      left.destroy()
+      right.destroy()
+    }
+    if (stale()) return drop(null)
 
     let link = room
       ? await (this.args.connect ?? connectRoom)(
@@ -143,12 +158,12 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
           right,
         )
       : null
-    if (stale()) return link?.stop()
+    if (stale()) return drop(link)
     if (link) {
       // The first person in the room writes the sample. A second person gets it from the relay.
       if (left.map(META).get('kind') === undefined) this.args.seed(left)
       const synced = await whenKind(right, this.args.syncTimeout)
-      if (stale()) return link.stop()
+      if (stale()) return drop(link)
       // A pane opens its document only after the kind is there. Without it, use the page.
       if (synced) {
         this.mode = 'relay'
@@ -164,6 +179,7 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       if (this.mode !== 'unsynced') this.mode = room ? 'fallback' : 'page'
     }
     this.#link = link
+    this.#handles.replace([left, right])
     this.panes = { left, right }
   }
 
@@ -199,18 +215,19 @@ export default class DemoRoom extends Component<DemoRoomSignature> {
       <Alert role='status' data-test-demo-note as |a|>
         <a.Description>{{this.note}}</a.Description>
       </Alert>
-      {{#if this.panes}}
+      {{! An item of each keeps its own panes while it goes away: a pane can read its document then. }}
+      {{#each this.paneSets as |panes|}}
         <div class='demo-room-panes' data-test-demo-panes>
           <div role='group' aria-label='Pane of Ana'>
             <h3 id='demo-pane-Ana' class='demo-pane-name'>Ana</h3>
-            {{yield this.panes.left 'Ana'}}
+            {{yield panes.left 'Ana'}}
           </div>
           <div role='group' aria-label='Pane of Ben'>
             <h3 id='demo-pane-Ben' class='demo-pane-name'>Ben</h3>
-            {{yield this.panes.right 'Ben'}}
+            {{yield panes.right 'Ben'}}
           </div>
         </div>
-      {{/if}}
+      {{/each}}
     </section>
   </template>
 }

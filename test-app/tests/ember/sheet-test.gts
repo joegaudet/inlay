@@ -2,7 +2,7 @@ import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
-import { role } from '@harnessed-ts/core'
+import { role, testId } from '@harnessed-ts/core'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { pipe, pipeAwareness, sync } from '@inlay-ts/conformance'
 import { createDoc } from '@inlay-ts/core'
@@ -44,6 +44,20 @@ module('Ember | Lattice sheet on Inlay (I16)', function (hooks) {
     writeSheetOps(ana, [{ type: 'setCell', sheet: 's1', row: 'r5', col: 'c1', value: 'Chairs' }])
     await bens.waitForCell('Chairs')
     await anas.cells.should.contain('Chairs')
+    stop()
+  })
+
+  test('a document that the workbook cannot load shows an error, not an empty pane', async function () {
+    const { ana, stop } = room()
+    const broken = Object.assign(Object.create(ana) as typeof ana, {
+      map: () => {
+        throw new Error('The document is broken.')
+      },
+    })
+    await render(<template><SheetPane @handle={{broken}} @label="Broken sheet" /></template>)
+    const pane = SheetHarness.at(ember(), testId('inlay-sheet-pane'))
+    await pane.waitForError()
+    await pane.error.should.equal('This sheet cannot open The document is broken.')
     stop()
   })
 })

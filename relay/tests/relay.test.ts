@@ -30,12 +30,12 @@ before(async () => {
 after(() => relay.close())
 
 /** Sends an upgrade request with `origin`, and gives the status of the answer. */
-function upgrade(origin: string | undefined): Promise<number> {
+function upgrade(origin: string | undefined, path = '/ws'): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = request({
       port,
       host: '127.0.0.1',
-      path: '/ws',
+      path,
       headers: {
         Connection: 'Upgrade',
         Upgrade: 'websocket',
@@ -57,11 +57,16 @@ function upgrade(origin: string | undefined): Promise<number> {
   })
 }
 
-/** Sends a request, and gives the status, the headers and the body. */
+/** Sends a GET request, and gives the status, the headers and the body. */
 function get(path: string, headers: Record<string, string> = {}) {
+  return send('GET', path, headers)
+}
+
+/** Sends a request, and gives the status, the headers and the body. */
+function send(method: string, path: string, headers: Record<string, string> = {}) {
   return new Promise<{ status: number; headers: Record<string, unknown>; body: string }>(
     (resolve, reject) => {
-      const req = request({ port, host: '127.0.0.1', path, headers }, res => {
+      const req = request({ port, host: '127.0.0.1', path, method, headers }, res => {
         let body = ''
         res.on('data', chunk => (body += chunk))
         res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }))
@@ -105,7 +110,8 @@ async function client(origin = GOOD) {
   return { socket, send, next, welcome, closed: () => closed }
 }
 
-describe('the relay', () => {
+// A refused frame that gets no answer fails the test, and does not hang the run.
+describe('the relay', { timeout: 20000 }, () => {
   it('refuses a WebSocket upgrade from an origin that is not on the list', async () => {
     assert.equal(await upgrade('https://evil.example'), 403)
     assert.equal(await upgrade(undefined), 403)
@@ -114,11 +120,18 @@ describe('the relay', () => {
     assert.equal(await upgrade('https://ember-workbench.dev'), 101)
   })
 
-  it('refuses an HTTP request from an origin that is not on the list, and allows the list', async () => {
-    assert.equal((await get('/', { Origin: 'https://evil.example' })).status, 403)
-    const allowed = await get('/', { Origin: 'https://joegaudet.com' })
-    assert.notEqual(allowed.status, 403)
-    assert.equal(allowed.headers['access-control-allow-origin'], 'https://joegaudet.com')
+  it('answers 404 to each HTTP path but the purge, also with an origin on the list', async () => {
+    for (const path of ['/', '/sse', '/notifications/read-all', '/ws', '/api/x']) {
+      assert.equal((await get(path, { Origin: GOOD })).status, 404, path)
+    }
+    assert.equal((await send('POST', '/sse', { Origin: GOOD })).status, 404)
+    assert.equal((await send('POST', '/notifications/read-all', { Origin: GOOD })).status, 404)
+  })
+
+  it('answers 404 to a WebSocket upgrade on a path that is not /ws', async () => {
+    assert.equal(await upgrade(GOOD, '/'), 404)
+    assert.equal(await upgrade(GOOD, '/sse'), 404)
+    assert.equal(await upgrade(GOOD, '/ws'), 101)
   })
 
   it('runs the purge only with the cron secret', async () => {
@@ -238,6 +251,31 @@ describe('the relay', () => {
     ana.send({ type: 'doc-update', room, doc: 'poll-yjs', update: 'AAAA' })
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.send({ type: 'join', id: 'j2', room })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    ana.socket.close()
+  })
+
+  it('refuses an awareness state over 2 KiB, or with a colour that is not a hex colour', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:awareness'
+    ana.send({ type: 'join', id: 'j1', room })
+    assert.equal((await ana.next())['type'], 'ack')
+    const big = { user: { name: 'Ana', color: '#1d4ed8' }, view: { text: 'x'.repeat(3000) } }
+    ana.send({ type: 'awareness', id: 'a1', room, state: big })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    const css = { user: { name: 'Ana', color: 'red;background:url(x)' } }
+    ana.send({ type: 'awareness', id: 'a2', room, state: css })
+    assert.equal((await ana.next())['code'], 'forbidden')
+    ana.socket.close()
+  })
+
+  it('refuses awareness in a room after 24 hours', async () => {
+    const ana = await client()
+    const room = 'inlay-demo:old-awareness'
+    ana.send({ type: 'join', id: 'j1', room })
+    await ana.next()
+    time.advance(24 * HOUR)
+    ana.send({ type: 'awareness', id: 'a1', room, state: { user: { color: '#1d4ed8' } } })
     assert.equal((await ana.next())['code'], 'forbidden')
     ana.socket.close()
   })

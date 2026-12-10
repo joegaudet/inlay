@@ -2,12 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "",
-  "functions": {
-    "api/index.ts": {
-      "maxDuration": 300
-    }
-  },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
-  "crons": [{ "path": "/api/cron/purge", "schedule": "17 3 * * *" }]
+  "buildCommand": "node scripts/vercel-build.ts"
 }
