@@ -1,0 +1,19 @@
+# @inlay-ts/formwright
+
+## 0.1.0
+
+### Minor Changes
+
+- f0c2888: `formAnswers(map, { origin, write })` gives co-edited form answers for Formwright: a plain object
+  of the answers for `@model`, and an adapter for `@adapter` that writes each field to its key of
+  the map. Remote changes go into the object. `focusField` writes the field that a person edits to
+  presence.
+
+### Patch Changes
+
+- Updated dependencies [a4c930c]
+- Updated dependencies [bad670f]
+- Updated dependencies [f7bcf90]
+- Updated dependencies [0ff9cd4]
+- Updated dependencies [6d67af3]
+  - @inlay-ts/core@0.1.0
