@@ -1,5 +1,5 @@
 import { module, test } from 'qunit'
-import { setupApplicationTest } from 'docs-app/tests/helpers'
+import { setupApplicationTest, useScheme } from 'docs-app/tests/helpers'
 import { visit } from '@ember/test-helpers'
 import { role } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
@@ -44,4 +44,19 @@ module('Acceptance | guide pages', function (hooks) {
     const title = await pageTitle()
     await title.text.should.equal('Introduction')
   })
+})
+
+/** The same pages in the dark scheme: the axe audit checks the contrast of the dark colours. */
+module('Acceptance | guide pages | the dark scheme', function (hooks) {
+  setupApplicationTest(hooks)
+  useScheme(hooks, 'dark')
+
+  for (const page of PAGES) {
+    test(`${page} renders in the dark scheme`, async function () {
+      await visit(`/${page}`)
+      const title = await pageTitle()
+      await title.paint.should.deep.equal({ background: 'dark', text: 'light' })
+      await a11yAudit()
+    })
+  }
 })

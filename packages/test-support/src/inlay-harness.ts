@@ -1,5 +1,7 @@
 import { ComponentHarness, Harness, testId } from '@harnessed-ts/core'
 import type { EnvConfig, Selector } from '@harnessed-ts/core'
+import { paintOf } from './paint'
+import type { Paint } from './paint'
 
 /**
  * The base of the Inlay harnesses. Each component harness extends it and sets its own host
@@ -31,5 +33,13 @@ export class InlayHarness extends ComponentHarness {
   /** The text of the host, without the white space at the ends. */
   async text(): Promise<string> {
     return (await this.self.text()).trim()
+  }
+
+  /**
+   * The tone (`light` or `dark`) of the background behind the host and of its text, from the
+   * colours that the browser computes. Only the drivers that run in the page can read it.
+   */
+  async paint(): Promise<Paint> {
+    return paintOf(this.self)
   }
 }

@@ -1,0 +1,100 @@
+import { module, test } from 'qunit'
+import { setupApplicationTest, useScheme } from 'docs-app/tests/helpers'
+import { visit } from '@ember/test-helpers'
+import Service from '@ember/service'
+import { label, role, testId, text } from '@harnessed-ts/core'
+import type { Selector } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import { InlayHarness } from '@inlay-ts/test-support'
+import type { Paint } from '@inlay-ts/test-support'
+import { a11yAudit } from 'ember-a11y-testing/test-support'
+import type { Scheme } from 'docs-app/color-scheme'
+
+/** Kolay loads the prose of a page after the route, and the room loads its engine after that. */
+const TIMEOUT = 15000
+
+/** The sheet starts IronCalc in a worker before it shows its cells. */
+const PART_TIMEOUT = 30000
+
+/** A relay that refuses each connection: nothing listens on port 1. */
+const REFUSED = 'ws://localhost:1'
+
+/** A room on the refused relay: the two panes sync in the page, with no network. */
+class TestLocation extends Service {
+  search = `?relay=${REFUSED}`
+  hash = '#room=display-mode-room&engine=yjs'
+  href = `https://ember-workbench.dev/inlay/demos/x${this.hash}`
+  setHash(hash: string) {
+    this.hash = hash
+  }
+  onHashChange() {
+    return () => {}
+  }
+}
+
+const ANA = [role('group', { name: 'Pane of Ana' })]
+
+/**
+ * The parts of each demo in the pane of Ana: one or more parts of the kind (Joinery, Formwright,
+ * Lattice, CodeMirror, Spline or Meridian), with a text or a background of their own.
+ */
+const PARTS: Record<string, Selector[]> = {
+  board: [role('listbox', { name: 'To do' }), text('Ship the demos')],
+  outline: [text('Plan the release')],
+  code: [text('function add(a, b) {')],
+  whiteboard: [role('application', { name: 'Whiteboard of Ana' }), text('Idea')],
+  slides: [role('button', { name: 'Plan' }), role('button', { name: 'Follow Ben' })],
+  poll: [text('Which day for lunch?'), role('button', { name: 'Close the poll' })],
+  form: [label('Title')],
+  map: [role('button', { name: 'point' }), label('The canvas of the Map of Ana')],
+  sheet: [text('Laptops'), role('tab', { name: 'Budget' })],
+}
+
+/** The page and its parts in each scheme: a dark background has a light text. */
+const PAINT: Record<Scheme, Paint> = {
+  light: { background: 'light', text: 'dark' },
+  dark: { background: 'dark', text: 'light' },
+}
+
+/** Waits for the panes, then reads the page, the room and the parts of `kind`. */
+async function checkPaint(kind: string, scheme: Scheme) {
+  await visit(`/demos/${kind}`)
+  const panes = InlayHarness.at(ember(), testId('demo-panes'))
+  await panes.self.waitFor('visible', { timeout: TIMEOUT })
+  const expected = PAINT[scheme]
+  await InlayHarness.at(ember(), role('heading', { level: 1 })).paint.should.deep.equal(expected)
+  await InlayHarness.at(ember(), testId('demo-note')).paint.should.deep.equal(expected)
+  await InlayHarness.at(ember(), role('group', { name: 'Pane of Ana' })).paint.should.deep.equal(
+    expected,
+  )
+  await InlayHarness.at(ember(), role('heading', { name: /^Ana/ }), ANA).paint.should.deep.equal(
+    expected,
+  )
+  // A default Joinery button has the colours of the other scheme, as in Joinery.
+  await InlayHarness.at(ember(), role('button', { name: 'Start a room' })).paint.should.deep.equal(
+    PAINT[scheme === 'light' ? 'dark' : 'light'],
+  )
+  for (const part of PARTS[kind] ?? []) {
+    const harness = InlayHarness.at(ember(), part, ANA)
+    await harness.self.waitFor('visible', { timeout: PART_TIMEOUT })
+    await harness.paint.should.deep.equal(expected)
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  module(`Acceptance | demos | the ${scheme} scheme`, function (hooks) {
+    setupApplicationTest(hooks)
+    useScheme(hooks, scheme)
+
+    hooks.beforeEach(function () {
+      this.owner.register('service:demo-location', TestLocation)
+    })
+
+    for (const kind of Object.keys(PARTS)) {
+      test(`${kind}: the page, the room and the parts of the panes are ${scheme}`, async function () {
+        await checkPaint(kind, scheme)
+        await a11yAudit()
+      })
+    }
+  })
+}
