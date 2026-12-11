@@ -1,6 +1,6 @@
 /*
  * The live demo of the landing page, in a frame. The frame has the colours of Joinery: the page
- * puts `.dark` or `.light` on the root of the frame when its own scheme changes.
+ * puts `data-scheme` on the root of the frame when its own scheme changes (app/color-scheme.ts).
  */
 body:has(.hero-demo) {
   background: var(--background);

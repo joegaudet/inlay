@@ -1,8 +1,8 @@
 import { module, test } from 'qunit'
-import { setupApplicationTest } from 'docs-app/tests/helpers'
+import { setupApplicationTest, useScheme } from 'docs-app/tests/helpers'
 import { visit } from '@ember/test-helpers'
 import Service from '@ember/service'
-import { role, testId } from '@harnessed-ts/core'
+import { role, testId, text } from '@harnessed-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { BoardLaneHarness, DemoHarness, InlayHarness } from '@inlay-ts/test-support'
 import { a11yAudit } from 'ember-a11y-testing/test-support'
@@ -57,3 +57,43 @@ module('Acceptance | hero', function (hooks) {
     await title.text.should.equal('Introduction')
   })
 })
+
+/**
+ * The landing page puts `data-scheme` on the root of the frame (docs/site/site.js). The frame, its
+ * panes and the board then show the scheme of the landing page.
+ */
+for (const scheme of ['light', 'dark'] as const) {
+  module(`Acceptance | hero | the ${scheme} scheme`, function (hooks) {
+    setupApplicationTest(hooks)
+    useScheme(hooks, scheme)
+
+    hooks.beforeEach(function () {
+      this.owner.register('service:demo-location', HeroLocation)
+    })
+
+    test(`guide/#hero shows the board in the ${scheme} scheme`, async function () {
+      const paint =
+        scheme === 'dark'
+          ? { background: 'dark', text: 'light' }
+          : { background: 'light', text: 'dark' }
+      await visit('/')
+      const panes = InlayHarness.at(ember(), testId('demo-panes'))
+      await panes.self.waitFor('visible', { timeout: TIMEOUT })
+      const ben = [role('group', { name: 'Pane of Ben' })]
+      await BoardLaneHarness.at(ember(), role('listbox', { name: 'Doing' }), ben).waitForCard(
+        'Build the relay',
+      )
+      await InlayHarness.at(
+        ember(),
+        role('group', { name: 'Pane of Ben' }),
+      ).paint.should.deep.equal(paint)
+      await InlayHarness.at(
+        ember(),
+        role('listbox', { name: 'Doing' }),
+        ben,
+      ).paint.should.deep.equal(paint)
+      await InlayHarness.at(ember(), text('Build the relay'), ben).paint.should.deep.equal(paint)
+      await a11yAudit()
+    })
+  })
+}

@@ -3,6 +3,18 @@
   display: grid;
   gap: 1rem;
   margin-top: 1.5rem;
+  /*
+   * The fields of Formwright take the Joinery tokens, so they change with the `dark` class.
+   * Without this, its theme follows only the system setting.
+   */
+  --fw-bg: var(--background);
+  --fw-fg: var(--foreground);
+  --fw-muted: var(--muted-foreground);
+  --fw-border: var(--input);
+  --fw-border-focus: var(--ring);
+  --fw-accent: var(--primary);
+  --fw-accent-fg: var(--primary-foreground);
+  --fw-error: var(--destructive);
 }
 
 .demo-room-controls {
@@ -34,7 +46,8 @@
   padding: 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--card, var(--background));
+  background: var(--card);
+  color: var(--card-foreground);
 }
 
 /* The lanes of a board share the width of the pane, and the board scrolls when it is narrow. */
@@ -68,6 +81,36 @@
 
 .demo-pane-canvas {
   height: 320px;
+  /* The map style has a clear background (components/demo/rich.gts), so this colour shows. */
+  background: color-mix(in oklch, var(--muted), var(--chart-2) 25%);
+}
+
+/* The attribution control of MapLibre, in the tokens of Joinery. */
+.demo-pane-canvas .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+.demo-pane-canvas .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+/* The icon of the button is a black image: in the dark scheme, it shows white. */
+.dark .demo-pane-canvas .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+/*
+ * The cursor and the selection of CodeMirror. Its base theme has light colours, so these take the
+ * Joinery tokens. The selectors are more specific than the ones of the base theme.
+ */
+.demo-room-panes .cm-editor .cm-cursor {
+  border-left-color: var(--foreground);
+}
+
+.demo-room-panes .cm-editor > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.demo-room-panes .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in oklch, var(--ring) 45%, transparent);
 }
 
 .demo-room-panes .demo-pane-name {

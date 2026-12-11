@@ -17,6 +17,23 @@
     />
 
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <!--
+      The Joinery display mode before the page draws: the saved Joinery choice, else the system
+      setting. app/color-scheme.ts then follows each change.
+    -->
+    <script>
+      try {
+        const saved = localStorage.getItem('joinery-color-scheme')
+        const dark =
+          saved === 'dark' ||
+          (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
+      } catch {
+        if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          document.documentElement.classList.add('dark')
+        }
+      }
+    </script>
 
     {{content-for "head"}}
 

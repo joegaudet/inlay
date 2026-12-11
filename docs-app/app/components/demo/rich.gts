@@ -143,11 +143,14 @@ export const WhiteboardDemo = <template>
   </DemoRoom>
 </template>
 
-/** A style with only a background, so the demo loads no map tiles. */
+/**
+ * A style with only a clear background, so the demo loads no map tiles. The colour of the land is
+ * the background of the canvas element (demo.css), in the tokens of Joinery.
+ */
 const STYLE: StyleSpecification = {
   version: 8,
   sources: {},
-  layers: [{ id: 'land', type: 'background', paint: { 'background-color': '#dbe4ea' } }],
+  layers: [{ id: 'land', type: 'background', paint: { 'background-color': 'rgba(0, 0, 0, 0)' } }],
 }
 const MODES = ['select', 'point', 'linestring', 'polygon']
 const CAMERA = { lng: -123.14, lat: 49.3, zoom: 12, bearing: 0, pitch: 0 }

@@ -1,4 +1,5 @@
 import Route from '@ember/routing/route'
+import { registerDestructor } from '@ember/destroyable'
 import { service } from '@ember/service'
 import rehypeShikiFromHighlighter from '@shikijs/rehype/core'
 import { setupKolay } from 'kolay/setup'
@@ -6,6 +7,7 @@ import type RouterService from '@ember/routing/router-service'
 import type { Manifest } from 'kolay'
 import { highlighter, LANG_ALIAS, THEMES } from '../highlight.ts'
 import { routeLinks } from '../links.ts'
+import { followScheme } from '../color-scheme.ts'
 import { CodeDemo, FormDemo, OutlineDemo, PollDemo } from '../components/demo/simple.gts'
 import { BoardDemo, MapDemo, SlidesDemo, WhiteboardDemo } from '../components/demo/rich.gts'
 import { SheetDemo } from '../components/demo/sheet.gts'
@@ -16,6 +18,8 @@ export default class ApplicationRoute extends Route {
   constructor(...args: ConstructorParameters<typeof Route>) {
     super(...args)
     routeLinks(this, this.router)
+    // The guide and the demos follow the Joinery display mode (app/color-scheme.ts).
+    registerDestructor(this, followScheme())
   }
 
   async model(): Promise<{ manifest: Manifest }> {

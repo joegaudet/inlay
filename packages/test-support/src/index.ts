@@ -1,5 +1,6 @@
 // The harnesses of the Inlay components. Each component harness extends `InlayHarness`.
 export { InlayHarness } from './inlay-harness'
+export type { Paint, Tone } from './paint'
 export { PresenceRingHarness } from './presence-ring'
 export { OutlineHarness, OutlineItemHarness } from './outline'
 export { PollHarness } from './poll'

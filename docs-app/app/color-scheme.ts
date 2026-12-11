@@ -1,0 +1,103 @@
+// The display mode (the colour scheme) of the guide. Joinery is the one source: its tokens are dark
+// under the `dark` class on <html>, and the `--g-*` tokens of the guide (styles/app.css) change on
+// the same class. The order of the sources:
+//
+// 1. `data-scheme="light"` or `"dark"` on <html>. The landing page sets it on the root of the frame
+//    of its live demo (docs/site/site.js), and the tests set it (tests/helpers).
+// 2. The choice that the reader saved in the Joinery colour scheme (`joinery-color-scheme`).
+// 3. The setting of the operating system.
+//
+// shortcut: this does what `ColorScheme` of `@ember-joinery/primitives/color-scheme` does, with the
+// same class, the same `color-scheme` and the same storage key. The guide does not depend on that
+// package, and its package.json is a shared file. When it depends on it, use that service here.
+
+/** The scheme in effect. */
+export type Scheme = 'light' | 'dark'
+
+/** The attribute of <html> that sets the scheme, before the saved choice and the system. */
+export const SCHEME_ATTRIBUTE = 'data-scheme'
+
+/** The `localStorage` key of the Joinery colour scheme: `system`, `light` or `dark`. */
+export const SCHEME_STORAGE_KEY = 'joinery-color-scheme'
+
+/** The class of Joinery (and shadcn) for the dark tokens. */
+const DARK_CLASS = 'dark'
+
+const DARK_QUERY = '(prefers-color-scheme: dark)'
+
+export interface FollowOptions {
+  /** The element that gets the class and `color-scheme`. Default <html>. */
+  root?: HTMLElement
+  /** The media query of the dark scheme. Default `matchMedia('(prefers-color-scheme: dark)')`. */
+  media?: Pick<MediaQueryList, 'matches'> & EventTarget
+  /** Where the saved choice is. Default `localStorage`. */
+  storage?: Pick<Storage, 'getItem'>
+}
+
+const isScheme = (value: unknown): value is Scheme => value === 'light' || value === 'dark'
+
+function savedChoice(storage: Pick<Storage, 'getItem'> | undefined): Scheme | undefined {
+  try {
+    const saved = storage?.getItem(SCHEME_STORAGE_KEY)
+    return isScheme(saved) ? saved : undefined
+  } catch {
+    return undefined // Storage can be off (a private window, a sandboxed frame).
+  }
+}
+
+function defaultStorage(): Pick<Storage, 'getItem'> | undefined {
+  try {
+    return localStorage
+  } catch {
+    return undefined
+  }
+}
+
+/** The scheme that the sources give now. */
+export function schemeOf(
+  root: HTMLElement,
+  media: Pick<MediaQueryList, 'matches'>,
+  storage?: Pick<Storage, 'getItem'>,
+): Scheme {
+  const forced = root.getAttribute(SCHEME_ATTRIBUTE)
+  if (isScheme(forced)) return forced
+  return savedChoice(storage) ?? (media.matches ? 'dark' : 'light')
+}
+
+/**
+ * Applies the scheme to the root, and applies it again when a source changes: `data-scheme`, the
+ * saved choice (from another tab or the landing page) or the system. Returns a function that
+ * stops and puts the class and `color-scheme` of the root back.
+ */
+export function followScheme(options: FollowOptions = {}): () => void {
+  const root = options.root ?? document.documentElement
+  const media = options.media ?? matchMedia(DARK_QUERY)
+  const storage = options.storage ?? defaultStorage()
+  const original = {
+    dark: root.classList.contains(DARK_CLASS),
+    colorScheme: root.style.colorScheme,
+  }
+
+  const apply = () => {
+    const scheme = schemeOf(root, media, storage)
+    root.classList.toggle(DARK_CLASS, scheme === 'dark')
+    root.style.colorScheme = scheme
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === SCHEME_STORAGE_KEY) apply()
+  }
+
+  apply()
+  media.addEventListener('change', apply)
+  window.addEventListener('storage', onStorage)
+  const observer = new MutationObserver(apply)
+  observer.observe(root, { attributes: true, attributeFilter: [SCHEME_ATTRIBUTE] })
+
+  return () => {
+    media.removeEventListener('change', apply)
+    window.removeEventListener('storage', onStorage)
+    observer.disconnect()
+    root.classList.toggle(DARK_CLASS, original.dark)
+    root.style.colorScheme = original.colorScheme
+  }
+}
