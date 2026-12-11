@@ -1,5 +1,7 @@
 export { BookingError } from './errors'
 export type { BookingErrorCode, BookingErrorDetails } from './errors'
+export { createBookingHandler } from './handler'
+export type { BookingHandlerOptions } from './handler'
 export { createMemoryRateLimiter } from './limiter'
 export type { MemoryRateLimiter } from './limiter'
 export type {
