@@ -1,5 +1,23 @@
 export { BookingError } from './errors'
 export type { BookingErrorCode, BookingErrorDetails } from './errors'
+export { createMemoryRateLimiter } from './limiter'
+export type { MemoryRateLimiter } from './limiter'
+export type {
+  BookingEvent,
+  BookingLimits,
+  BookingStore,
+  CalendarEvent,
+  CalendarPort,
+  ClaimResult,
+  Clock,
+  MeetingPort,
+  RateDecision,
+  RateLimiter,
+  RateRule,
+  SlotClaim,
+} from './ports'
+export { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, createBookingService } from './service'
+export type { BookOptions, BookingResult, BookingService, BookingServiceOptions } from './service'
 export { MAX_DAYS_AHEAD, openSlots, validatePage, withBuffers } from './slots'
 export { WEEKDAYS } from './types'
 export type {

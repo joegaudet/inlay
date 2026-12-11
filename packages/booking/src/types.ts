@@ -91,6 +91,11 @@ export interface Booking {
   owner: string
   start: Instant
   end: Instant
+  /**
+   * The slot with the buffers of its page. No other booking of the owner is in this time, and
+   * this booking is not in the buffers of another booking.
+   */
+  guard: TimeRange
   /** The local date of the start in the zone of the page, as `YYYY-MM-DD`. */
   localDate: string
   visitor: Visitor
