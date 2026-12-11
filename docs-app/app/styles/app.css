@@ -14,27 +14,25 @@
   --g-coral: #b91c1c;
   --g-code-bg: #f6f8f9;
   --g-gutter: 16px;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --g-bg: #0b1215;
-    --g-surface: #121b1f;
-    --g-fg: #e5eef1;
-    --g-muted: #98a8ae;
-    --g-border: #22323a;
-    --g-accent: #34d399;
-    --g-accent-soft: rgb(52 211 153 / 0.12);
-    --g-amber: #f59e0b;
-    --g-coral: #fb7185;
-    --g-code-bg: #0f171a;
-  }
-}
-
-/* The tests audit the light colours (tests/helpers). */
-:root.light {
   color-scheme: light;
+}
+
+/*
+ * The dark tokens of the guide change on the `dark` class of Joinery, with the Joinery tokens.
+ * app/color-scheme.ts sets the class from the system, the saved choice or `data-scheme`.
+ */
+:root.dark {
+  --g-bg: #0b1215;
+  --g-surface: #121b1f;
+  --g-fg: #e5eef1;
+  --g-muted: #98a8ae;
+  --g-border: #22323a;
+  --g-accent: #34d399;
+  --g-accent-soft: rgb(52 211 153 / 0.12);
+  --g-amber: #f59e0b;
+  --g-coral: #fb7185;
+  --g-code-bg: #0f171a;
+  color-scheme: dark;
 }
 
 * {
@@ -46,6 +44,12 @@ body {
   background: var(--g-bg);
   color: var(--g-fg);
   font: 16px/1.65 var(--g-font);
+}
+
+/* The root element of the app: <body>, or the test container, which has its own background. */
+.ember-application {
+  background: var(--g-bg);
+  color: var(--g-fg);
 }
 
 a {
