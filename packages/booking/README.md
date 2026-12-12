@@ -23,13 +23,18 @@ This is the first version. It is private: it is not on npm.
   server.
 - `@inlay-ts/booking/testing`: the ports in memory, for tests.
 
+- `<Inlay::BookingPage>` of `@inlay-ts/ember`: the public page, with its livery. See
+  [The public page](#the-public-page).
+
 ## What does not exist yet
 
-- The Ember components: the owner pages and the public page.
+- The owner pages: connect calendars, make and change booking pages. They need the calendar
+  connectors of Biscuit, so they are not in this version.
 - The Biscuit calendar adapter: a `CalendarPort` on the Biscuit connectors.
 - The Inlay meeting provider: a `MeetingPort` on `@inlay-ts/meeting`.
 - A `BookingStore` on a database.
-- Livery: the theme, the text catalog and the email texts.
+- Livery: the theme file and the email texts. The public page has its text catalog and its CSS
+  custom properties.
 - The operations of the owner: make a page, change a page, cancel a booking.
 - A booking page as an Inlay document kind. A page is a plain object in the store of the host.
 
@@ -73,6 +78,57 @@ const slots = openSlots(page, busy, { start, end }, Date.now())
   bookings has no slot.
 - A `BusyBlock` has a start and an end, and no other field. So a booking page cannot show the
   title or the attendees of an event.
+
+## The public page
+
+`<Inlay::BookingPage>` is in `@inlay-ts/ember`. It uses the client of this package:
+
+```gts
+import { BookingPage } from '@inlay-ts/ember'
+import { createBookingClient } from '@inlay-ts/booking'
+
+const client = createBookingClient({ baseUrl: '/booking' })
+
+<template><BookingPage @client={{client}} @pageId='intro' /></template>
+```
+
+| Argument           | What it is                                                               |
+| ------------------ | ------------------------------------------------------------------------ |
+| `@client`          | The client. `@inlay-ts/ember` types it structurally.                     |
+| `@pageId`          | The id of the booking page.                                              |
+| `@texts`           | Optional. The texts of the host, as a part of `BookingTexts`.            |
+| `@visitorTimeZone` | Optional. The zone of the visitor. The zone of the browser without it.   |
+| `@locale`          | Optional. The locale of the dates. The locale of the browser without it. |
+| `@now`             | Optional. The clock. `Date.now` without it.                              |
+
+- The page shows the title, the zone of the times, a day picker over the days with open times,
+  the open times of the day, and a form: the name, the email and an optional note.
+- The times are in the zone of the visitor. A switch shows them in the zone of the page.
+- Before it sends the form, the page checks the fields with `client.checkVisitor`: the rules of
+  the server.
+- The `data-state` attribute of the page is `loading`, `unavailable`, `empty`, `choosing`,
+  `submitting`, `taken`, `limited`, `failed` or `booked`.
+- `SLOT_TAKEN`: the page gets the open times again, and offers the next three times.
+- When the booking is complete, the focus goes to the confirmation. The confirmation shows the
+  meeting link only when it is an `http` or `https` link.
+- Text from the visitor shows as text, never as markup.
+- `BookingPageHarness` of `@inlay-ts/test-support` drives the page in a test.
+
+### The livery (DEC-9)
+
+- `@texts` replaces each text that it has. `DEFAULT_BOOKING_TEXTS` of `@inlay-ts/ember` has
+  all the texts. `{zone}`, `{title}`, `{when}` and `{name}` in a text are values that the page
+  puts in. `brand` is the line at the end of the page. An empty `brand` removes it.
+- These CSS custom properties change the look. Each one has a Joinery token as its default.
+
+| Property                            | Default                     |
+| ----------------------------------- | --------------------------- |
+| `--inlay-booking-accent`            | `var(--primary)`            |
+| `--inlay-booking-accent-foreground` | `var(--primary-foreground)` |
+| `--inlay-booking-radius`            | `var(--radius)`             |
+| `--inlay-booking-font`              | `inherit`                   |
+| `--inlay-booking-background`        | `var(--background)`         |
+| `--inlay-booking-foreground`        | `var(--foreground)`         |
 
 ## The server part
 

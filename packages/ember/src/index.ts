@@ -16,4 +16,16 @@ export type {
   MapFollowSignature,
   MapMoveEvent,
 } from './components/inlay/map-follow.gts'
+export { default as BookingPage } from './components/inlay/booking-page.gts'
+export type { BookingPageSignature } from './components/inlay/booking-page.gts'
+export { DEFAULT_BOOKING_TEXTS, bookingTexts } from './booking.ts'
+export type {
+  BookingConfirmation,
+  BookingPageClient,
+  BookingPageSummary,
+  BookingSlot,
+  BookingTexts,
+  BookingVisitor,
+  BookingVisitorField,
+} from './booking.ts'
 export { FollowMachine, FollowState } from './follow.ts'

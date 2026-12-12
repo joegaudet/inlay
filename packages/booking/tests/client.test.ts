@@ -11,6 +11,8 @@ import {
 } from '../src/index.ts'
 import type { BookingClient, BookingLimits, Visitor } from '../src/index.ts'
 import { FakeCalendar, FakeMeetings, MemoryBookingStore, manualClock } from '../src/testing.ts'
+// The client type of `<Inlay::BookingPage>`. The addon types the client structurally.
+import type { BookingPageClient } from '../../ember/src/booking.ts'
 import { HOUR, at, page } from './fixtures.ts'
 
 const NOW = at('2027-01-14T12:00:00Z')
@@ -246,6 +248,13 @@ describe('checkVisitor', () => {
       ),
       { numRuns: 200 },
     )
+  })
+})
+
+describe('the booking page of @inlay-ts/ember', () => {
+  it('takes this client', () => {
+    const forPage: BookingPageClient = client
+    expect(forPage).toBe(client)
   })
 })
 
