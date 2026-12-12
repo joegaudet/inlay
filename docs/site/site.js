@@ -1,15 +1,14 @@
-// The light and dark toggle puts `.dark` on <html>, keeps the choice, and gives the scheme to the
-// live demo in its frame (the guide, on the same origin), so the demo follows the page. The
-// guide reads `.light` too: without it, the guide follows the scheme of the system.
-const SCHEME_KEY = 'inlay-site-scheme'
+// The light and dark toggle puts `.dark` on <html> and keeps the choice under the key of the
+// Joinery colour scheme, so the guide shows the same choice. It also gives the scheme to the live
+// demo in its frame (the guide, on the same origin): `data-scheme` on the root of the frame sets
+// the scheme of the guide (docs-app/app/color-scheme.ts).
+const SCHEME_KEY = 'joinery-color-scheme'
 const root = document.documentElement
 const demo = document.querySelector('[data-site-demo]')
 
 function showDemoScheme(dark) {
   try {
-    const frame = demo?.contentDocument?.documentElement
-    frame?.classList.toggle('dark', dark)
-    frame?.classList.toggle('light', !dark)
+    demo?.contentDocument?.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light')
   } catch {
     // The frame is of another origin: it keeps the scheme of the system.
   }

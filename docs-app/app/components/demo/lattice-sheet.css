@@ -226,6 +226,20 @@
     outline-offset: -2px;
   }
 
+  /*
+   * A drag must not select page text. A grid with cell ranges has aria-selected on each body
+   * cell: a drag there selects cells. A header is a control: a click sorts, a drag moves it.
+   */
+  :where(.lt-cell[aria-selected], .lt-header-cell) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :where(.lt-cell[aria-selected], .lt-header-cell)
+    :where(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   /* Pinned cells (ADR 0004). The component sets the inset as an inline style. */
   :where(.lt-cell[data-pinned], .lt-header-cell[data-pinned]) {
     position: sticky;

@@ -38,10 +38,12 @@
     <!-- The remembered light or dark choice, else the system setting, before the page draws. -->
     <script>
       try {
-        const saved = localStorage.getItem('inlay-site-scheme')
-        const dark = saved
-          ? saved === 'dark'
-          : window.matchMedia('(prefers-color-scheme: dark)').matches
+        // The key of the Joinery colour scheme: the guide reads the same choice.
+        const saved =
+          localStorage.getItem('joinery-color-scheme') ?? localStorage.getItem('inlay-site-scheme')
+        const dark =
+          saved === 'dark' ||
+          (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
       } catch {
         if (window.matchMedia('(prefers-color-scheme: dark)').matches) {

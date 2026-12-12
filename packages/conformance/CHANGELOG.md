@@ -1,5 +1,11 @@
 # @inlay-ts/conformance
 
+## 0.2.0
+
+### Patch Changes
+
+- @inlay-ts/core@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes

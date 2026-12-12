@@ -1,5 +1,16 @@
 # @inlay-ts/test-support
 
+## 0.2.0
+
+### Minor Changes
+
+- 0bdeacf: `InlayHarness` has a new method, `paint()`. It reads the tone (`light` or `dark`) of the background behind an element and of its text. Use it to make sure that a component shows the display mode of the page.
+
+### Patch Changes
+
+- b3ef970: `SheetHarness` has `dragRange`, `rangeCells` and `pageSelectionText`. A test uses them to make sure
+  that a range drag in a sheet selects cells and no page text.
+
 ## 0.1.0
 
 ### Minor Changes

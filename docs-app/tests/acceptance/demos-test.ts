@@ -83,6 +83,10 @@ const SECOND_PANE: Record<string, () => Promise<void>> = {
     const sheet = SheetHarness.at(ember(), role('group', { name: 'Sheet of Ben' }), BEN)
     await sheet.waitForCell('Laptops')
     await sheet.cells.should.contain('Laptops')
+    // A range drag selects the cells, not the text of the page.
+    await sheet.dragRange('Laptops', 'Desks')
+    await sheet.rangeCells.should.deep.equal(['Laptops', 'Monitors', 'Desks'])
+    await sheet.pageSelectionText.should.equal('')
   },
   map: async () => {
     const map = MapHarness.at(ember(), testId('inlay-map'), BEN)

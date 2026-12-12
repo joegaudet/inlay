@@ -21,6 +21,57 @@ export class SheetHarness extends InlayHarness {
     await this.elementBy(text(value)).waitFor('visible', { timeout })
   }
 
+  /** The text of each cell in a range (`aria-selected=true`), row by row. */
+  async rangeCells(): Promise<string[]> {
+    const cells = await this.elementBy(role('gridcell')).all()
+    const texts: string[] = []
+    for (const cell of cells) {
+      if ((await cell.attribute('aria-selected')) === 'true') texts.push((await cell.text()).trim())
+    }
+    return texts
+  }
+
+  /**
+   * A mouse drag from the cell with the text `from` to the cell with the text `to`. A script
+   * event does not move the page selection, so the drag sets it as a real mouse drag does. A
+   * press on a cell with `user-select: none` starts no page selection. A press on another cell
+   * selects the page text from the first cell to the last cell. In-page only.
+   */
+  async dragRange(from: string, to: string): Promise<void> {
+    const start = await this.#cellElement(from)
+    const end = await this.#cellElement(to)
+    const init = { bubbles: true, cancelable: true, button: 0 }
+    start.dispatchEvent(new MouseEvent('mousedown', init))
+    end.dispatchEvent(new MouseEvent('mouseover', init))
+    const selection = start.ownerDocument.getSelection()
+    if (getComputedStyle(start).userSelect === 'none') selection?.removeAllRanges()
+    else selection?.setBaseAndExtent(start, 0, end, end.childNodes.length)
+    end.dispatchEvent(new MouseEvent('mouseup', init))
+    await this.self.waitFor('visible')
+  }
+
+  /** The text of the page selection (`getSelection().toString()`). In-page only. */
+  async pageSelectionText(): Promise<string> {
+    return globalThis.document.getSelection()?.toString() ?? ''
+  }
+
+  /** The cell element of this sheet with the text `value`. In-page only. */
+  async #cellElement(value: string): Promise<HTMLElement> {
+    const cells = await this.elementBy(role('gridcell')).all()
+    for (const cell of cells) {
+      if ((await cell.text()).trim() !== value) continue
+      const box = await cell.boundingBox()
+      const found = [
+        ...globalThis.document.querySelectorAll<HTMLElement>('[role="gridcell"]'),
+      ].find(element => {
+        const rect = element.getBoundingClientRect()
+        return element.textContent?.trim() === value && rect.x === box.x && rect.y === box.y
+      })
+      if (found) return found
+    }
+    throw new Error(`No cell with the text "${value}" in the sheet.`)
+  }
+
   /** Waits until the pane shows its error: the document did not load. */
   async waitForError(timeout = 20000): Promise<void> {
     await this.elementBy(testId('inlay-sheet-error')).waitFor('visible', { timeout })
