@@ -22,6 +22,8 @@ This is the first version. It is private: it is not on npm.
 - `visitorProblems`: the check of the fields of a visitor, the same in the browser and on the
   server.
 - `@inlay-ts/booking/testing`: the ports in memory, for tests.
+- `@inlay-ts/booking/postgres`: `PostgresBookingStore` and `PostgresRateLimiter`, a store and a
+  shared rate limiter on PostgreSQL. See [PostgreSQL](#postgresql).
 
 - `<Inlay::BookingPage>` of `@inlay-ts/ember`: the public page, with its livery. See
   [The public page](#the-public-page).
@@ -32,14 +34,16 @@ This is the first version. It is private: it is not on npm.
   connectors of Biscuit, so they are not in this version.
 - The Biscuit calendar adapter: a `CalendarPort` on the Biscuit connectors.
 - The Inlay meeting provider: a `MeetingPort` on `@inlay-ts/meeting`.
-- A `BookingStore` on a database.
 - Livery: the theme file and the email texts. The public page has its text catalog and its CSS
   custom properties.
 - The operations of the owner: make a page, change a page, cancel a booking.
 - A booking page as an Inlay document kind. A page is a plain object in the store of the host.
 
-Do not put the handler on the public internet before the host has a store with an atomic claim
-and a rate limiter that all its processes share.
+Before the handler goes on the public internet, the host must have a store with an atomic claim
+and a rate limiter that all its processes share. `@inlay-ts/booking/postgres` has both. The
+memory store and the memory limiter are not sufficient for this. Also obey the
+[security rules for the host](#security-rules-for-the-host): the client key must come from the
+proxy of the host.
 
 ## The open slots
 
@@ -174,7 +178,8 @@ the host app.
   constraint. Do not read, then write, in two steps.
 - `Clock`: a function that gives the time now.
 - `RateLimiter`: `take(key, rule, now)` counts one request. `createMemoryRateLimiter` counts in
-  the memory of one process. Use a shared limiter when the host runs more than one process.
+  the memory of one process. Use a shared limiter, such as `PostgresRateLimiter`, when the host
+  runs more than one process.
 
 Each page, each booking and each event has a `tenantId`.
 
@@ -268,6 +273,118 @@ The handler adds `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`,
 A message is fixed text. It has no secret, no email address and no text from a visitor. The
 error of a port is the `cause` of the `BookingError`. Write the cause to the server log with
 `onError`. Do not send it to a client.
+
+## PostgreSQL
+
+`@inlay-ts/booking/postgres` has a `BookingStore` and a `RateLimiter` on PostgreSQL. The entry
+has no runtime dependency. It types the database structurally: an object with
+`query(text, params)` that gives `{ rows }`. A `pg` `Pool`, PGlite and `PgQueryable` of
+`@dovetail-ts/server/postgres` have this shape. Each call is one statement, so a pool is
+correct: the store never needs two statements in one transaction.
+
+```ts
+import pg from 'pg'
+import {
+  PostgresBookingStore,
+  PostgresRateLimiter,
+  migrateBookingStore,
+} from '@inlay-ts/booking/postgres'
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+await migrateBookingStore(db) // once, when the host starts or deploys
+
+const store = new PostgresBookingStore(db)
+await store.putPage(page) // the host adds and changes its pages
+
+const service = createBookingService({
+  calendar,
+  store,
+  now: Date.now,
+  limits: {
+    limiter: new PostgresRateLimiter(db),
+    bookPerClient: { limit: 10, windowMs: 3_600_000 },
+    bookPerPage: { limit: 60, windowMs: 3_600_000 },
+    listPerClient: { limit: 120, windowMs: 60_000 },
+  },
+})
+```
+
+### The migration
+
+- `migrateBookingStore(db)` runs all the statements in one transaction, with an advisory lock.
+  Two processes can start at the same time. Each statement can run again.
+- `bookingSchema` has the same statements, in order, for a host with its own migration tool.
+- It makes the tables `inlay_booking_pages`, `inlay_booking_bookings` and `inlay_booking_rate`,
+  their indexes, and the function `inlay_booking_claim`. It needs no extension.
+- A time is a `bigint` of milliseconds since 1970, as in the rest of the module.
+
+### The claim
+
+`claimSlot` is one call of `inlay_booking_claim`. The function does these steps:
+
+1. It takes a transaction advisory lock for the tenant and the owner
+   (`pg_advisory_xact_lock`). A claim for the same owner waits for the lock. The lock ends with
+   the transaction of the call.
+2. It looks for a live booking of the page with the same idempotency key: `duplicate`.
+3. It looks for a live booking of the owner whose slot overlaps the guard of the claim, or whose
+   guard overlaps the slot of the claim: `taken`.
+4. It counts the live bookings of the page on the local day. At `maxPerDay`: `taken`.
+5. It writes the booking as `held`.
+
+In `read committed`, each statement of a PL/pgSQL function gets a new snapshot. So a claim that
+waited for the lock sees the booking of the claim before it. The function refuses to run in
+`repeatable read`, because there it does not see that booking. `read committed` is the default
+of PostgreSQL. In `serializable`, the claim is correct, but a claim can fail with a
+serialization error.
+
+Why a lock and not an exclusion constraint:
+
+- An exclusion constraint compares one range with the same range of another row. The rule of
+  the port is not symmetric in this way: the slot of one booking must not overlap the guard of
+  the other. Two guards can overlap. A constraint on the two guards refuses bookings that the
+  memory store accepts.
+- A constraint cannot count, so the daily limit needs a lock all the same.
+- A constraint cannot see the time. A hold that ended stays in the table until a purge, so the
+  constraint refuses its slot.
+- The lock needs no extension. `btree_gist` is not on each host, and PGlite loads it only on
+  request.
+
+A hold that ended counts in no check, so it does not block a claim. The unique constraint on
+`(page_id, idempotency_key)` is a second guard. When a claim uses the key of a booking that is
+not live, the function removes the key from that booking first.
+
+`purgeEndedHolds(before)` deletes the holds that ended. It changes no result: run it from a
+scheduled job of the host when you want a smaller table.
+
+### The rate limiter
+
+`PostgresRateLimiter` counts in fixed windows, as `createMemoryRateLimiter` does. The first
+request of a key starts a window of `rule.windowMs`. One `insert … on conflict do update`
+statement counts and decides, so parallel requests of all the processes cannot pass the limit.
+
+Its accuracy:
+
+- In one window, the limiter allows exactly `limit` requests.
+- At the end of a window, a new window starts. So, in a time of `windowMs` across the change of
+  window, a client can make up to `2 × limit` requests. This is the property of a fixed window.
+- The time comes from the clock of the process (`now`), not from the database. When the clocks
+  of two processes are different, a window ends early or late by that difference.
+- Each call writes one row. For a key that has no window, the database adds a row.
+
+`purge(now)` deletes the windows that ended. Run it from a scheduled job of the host, for
+example each hour, so the table does not keep the old keys.
+
+### The tests
+
+The store in memory and the store on PostgreSQL run the same tests (`tests/store-suite.ts`,
+`tests/limiter-suite.ts`). `pnpm test` runs them on PGlite. PGlite has one connection, so it
+does not show that the claim is atomic. The tests on a PostgreSQL server do: 20 parallel claims
+on overlapping slots give exactly one booking (FR-A4), and 20 parallel claims on one day keep
+the daily limit. Run them on an empty scratch database:
+
+```bash
+INLAY_BOOKING_DATABASE_URL=postgres://… pnpm --filter @inlay-ts/booking test:pg
+```
 
 ## Security rules for the host
 
