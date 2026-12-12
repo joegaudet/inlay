@@ -273,6 +273,11 @@
   min-height: 0;
 }
 
+/* The page stacks the two sheets, because they are wide. Full screen has room for both in a row. */
+.demo-room-expanded .demo-room-panes:has(.inlay-sheet-pane) {
+  grid-template-columns: repeat(auto-fit, minmax(30rem, 1fr));
+}
+
 .demo-room-expanded .demo-window {
   flex: 1;
   height: auto;
@@ -308,9 +313,17 @@
   counter-reset: slide;
 }
 
+/*
+ * A grid with a definite width, so the width of the picture is known before its height (16:9).
+ * The list wraps (an inline style of the deck), and a wrapped column does not stretch its items
+ * before it measures them.
+ */
 .demo-room .demo-deck > ol > li {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  flex-shrink: 0;
+  width: 100%;
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  align-items: start;
   gap: 0.375rem;
   counter-increment: slide;
 }
@@ -326,7 +339,7 @@
 /* Each slide in the list is a small picture of the slide, with its title. */
 .demo-room .demo-deck > ol button,
 .demo-room .demo-deck > ol button:hover {
-  flex: 1;
+  width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   align-items: flex-start;
@@ -343,9 +356,10 @@
   box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 10%, transparent);
 }
 
+/* Inside the picture: the list scrolls when it is narrow, and it clips what is outside. */
 .demo-room .demo-deck > ol button[aria-current='true'] {
   outline: 2px solid var(--demo-app);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .demo-room .demo-deck > div {
@@ -405,6 +419,10 @@
     grid-row: auto;
     flex-direction: row;
     overflow-x: auto;
+  }
+
+  .demo-room .demo-deck > ol > li {
+    width: auto;
   }
 
   .demo-room .demo-deck > ol button,
