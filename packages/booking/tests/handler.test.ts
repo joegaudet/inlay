@@ -80,6 +80,38 @@ const errorOf = async (response: Response): Promise<[number, unknown]> => {
   return [status, (body.error as { code: unknown }).code]
 }
 
+describe('GET page', () => {
+  const PAGE = `${ORIGIN}/booking/pages/intro`
+
+  it('gives the title, the time zone and the slot length of the page, and nothing more', async () => {
+    calendar.busy.push({ start: at('2027-01-15T15:00:00Z'), end: at('2027-01-15T16:00:00Z') })
+    const { status, body } = await read(await handle(new Request(PAGE)))
+    expect(status).toBe(200)
+    expect(body).toEqual({
+      page: {
+        id: 'intro',
+        title: 'Intro call',
+        timeZone: 'America/New_York',
+        slotMinutes: 60,
+        maxDaysAhead: 365,
+      },
+    })
+    expect(JSON.stringify(body)).not.toMatch(/owner-1|acme/)
+    expect(calendar.queries).toEqual([])
+  })
+
+  it('gives 404 for a page that does not exist', async () => {
+    const response = await handle(new Request(`${ORIGIN}/booking/pages/nope`))
+    expect(await errorOf(response)).toEqual([404, 'PAGE_NOT_FOUND'])
+  })
+
+  it('counts in the list limit of the client key', async () => {
+    build({ listPerClient: { limit: 1, windowMs: HOUR } })
+    expect((await handle(new Request(PAGE))).status).toBe(200)
+    expect(await errorOf(await handle(new Request(SLOTS)))).toEqual([429, 'RATE_LIMITED'])
+  })
+})
+
 describe('GET slots', () => {
   it('gives the open slots as ISO times, and nothing else', async () => {
     calendar.busy.push({ start: at('2027-01-15T15:00:00Z'), end: at('2027-01-15T16:00:00Z') })
@@ -320,6 +352,10 @@ describe('the routes', () => {
   function spy(): string[] {
     const calls: string[] = []
     const fake = {
+      pageSummary: async () => {
+        calls.push('pageSummary')
+        return { id: 'intro', title: 't', timeZone: 'UTC', slotMinutes: 30, maxDaysAhead: 1 }
+      },
       listSlots: async () => (calls.push('listSlots'), []),
       book: async () => {
         calls.push('book')
@@ -367,6 +403,7 @@ describe('the routes', () => {
   const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
   const QUERY = '?from=2027-01-15T00:00:00Z&to=2027-01-16T00:00:00Z'
   const allowed = new Map([
+    ['GET /booking/pages/intro', 'pageSummary'],
     ['GET /booking/pages/intro/slots', 'listSlots'],
     ['GET /booking/pages/__proto__/slots', 'listSlots'],
     ['POST /booking/pages/intro/bookings', 'book'],
@@ -374,7 +411,7 @@ describe('the routes', () => {
     ['POST /booking/../booking/pages/intro/bookings', 'book'],
   ])
 
-  it('reaches two operations and no other, for each method and path', async () => {
+  it('reaches three operations and no other, for each method and path', async () => {
     for (const path of PATHS)
       for (const method of METHODS) {
         const calls = spy()
@@ -396,7 +433,7 @@ describe('the routes', () => {
   })
 
   it('gives 404 for a path that is not a route', async () => {
-    expect(await errorOf(await handle(new Request(`${ORIGIN}/booking/pages/intro`)))).toEqual([
+    expect(await errorOf(await handle(new Request(`${ORIGIN}/booking/pages/intro/`)))).toEqual([
       404,
       'NOT_FOUND',
     ])
@@ -410,6 +447,11 @@ describe('the routes', () => {
     const wrongSlots = await handle(new Request(SLOTS, { method: 'DELETE' }))
     expect(wrongSlots.headers.get('allow')).toBe('GET')
     expect(await errorOf(wrongSlots)).toEqual([405, 'METHOD_NOT_ALLOWED'])
+    const wrongPage = await handle(
+      new Request(`${ORIGIN}/booking/pages/intro`, { method: 'POST', body: '{}' }),
+    )
+    expect(wrongPage.headers.get('allow')).toBe('GET')
+    expect(await errorOf(wrongPage)).toEqual([405, 'METHOD_NOT_ALLOWED'])
     const wrongBookings = await handle(new Request(BOOKINGS))
     expect(wrongBookings.headers.get('allow')).toBe('POST')
     expect(await errorOf(wrongBookings)).toEqual([405, 'METHOD_NOT_ALLOWED'])

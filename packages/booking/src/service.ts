@@ -1,7 +1,8 @@
 // The server part of the booking module. A host app makes one service and mounts it for the
-// public page. A visitor is a stranger: the service has two operations and no other.
+// public page. A visitor is a stranger: the service has three operations and no other.
 import { BookingError } from './errors'
 import { openSlots, validatePage, withBuffers } from './slots'
+import { VISITOR_FIELDS, cleanedVisitor, visitorFieldOk } from './visitor'
 import { localDate } from './zone'
 import type {
   BookingEvent,
@@ -17,9 +18,6 @@ import type { Booking, BookingPage, BusyBlock, Instant, Slot, TimeRange, Visitor
 const MINUTE = 60_000
 const DAY = 1440 * MINUTE
 
-export const MAX_NAME_LENGTH = 100
-export const MAX_EMAIL_LENGTH = 254
-export const MAX_NOTE_LENGTH = 1000
 const DEFAULT_RANGE_DAYS = 62
 const DEFAULT_CLAIM_MS = 2 * MINUTE
 
@@ -56,7 +54,23 @@ export interface BookingResult {
   meetingProvider?: string
 }
 
+/**
+ * What a visitor sees of a booking page before a booking. It has no owner, no tenant, no hours
+ * and nothing about the events of the owner (FR-A5).
+ */
+export interface PageSummary {
+  id: string
+  title: string
+  /** The IANA time zone of the page. */
+  timeZone: string
+  slotMinutes: number
+  /** A slot starts no later than this number of days from now. */
+  maxDaysAhead: number
+}
+
 export interface BookingService {
+  /** The title, the time zone and the slot length of a page. It reads no calendar. */
+  pageSummary(pageId: string, options?: { clientKey?: string }): Promise<PageSummary>
   /** The open slots of a page that start in `range`. It gives slots and nothing else. */
   listSlots(pageId: string, range: TimeRange, options?: { clientKey?: string }): Promise<Slot[]>
   /** Books the slot that starts at `slotStart` for `visitor`. */
@@ -70,36 +84,19 @@ export interface BookingService {
 
 const PAGE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._~:-]{8,128}$/
-const CONTROL = /\p{Cc}/u
-const CONTROL_IN_NOTE = /[^\P{Cc}\n\t]/u
-// One address: a local part, one `@`, and a domain with a dot. No name, no list, no comment.
-const EMAIL =
-  /^[^\s@<>()[\]\\,;:"]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/
-
 const invalid = (field: string): BookingError => new BookingError('INVALID_INPUT', { field })
 
 /** The visitor with only the known fields, or an `INVALID_INPUT` error. */
 function cleanVisitor(input: unknown): Visitor {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw invalid('visitor')
-  const { name, email, note, ...rest } = input as Record<string, unknown>
-  if (Object.keys(rest).length > 0) throw invalid('visitor')
-
-  if (typeof name !== 'string') throw invalid('visitor.name')
-  const cleanName = name.trim()
-  if (cleanName === '' || cleanName.length > MAX_NAME_LENGTH || CONTROL.test(cleanName))
-    throw invalid('visitor.name')
-
-  if (typeof email !== 'string') throw invalid('visitor.email')
-  const cleanEmail = email.trim()
-  if (cleanEmail.length > MAX_EMAIL_LENGTH || CONTROL.test(cleanEmail) || !EMAIL.test(cleanEmail))
-    throw invalid('visitor.email')
-
-  if (note === undefined) return { name: cleanName, email: cleanEmail }
-  if (typeof note !== 'string') throw invalid('visitor.note')
-  const cleanNote = note.replaceAll('\r\n', '\n')
-  if (cleanNote.length > MAX_NOTE_LENGTH || CONTROL_IN_NOTE.test(cleanNote))
-    throw invalid('visitor.note')
-  return { name: cleanName, email: cleanEmail, note: cleanNote }
+  const record = input as Record<string, unknown>
+  if (Object.keys(record).some(key => !(VISITOR_FIELDS as readonly string[]).includes(key)))
+    throw invalid('visitor')
+  const problem = VISITOR_FIELDS.find(field => !visitorFieldOk(field, record))
+  if (problem !== undefined) throw invalid(`visitor.${problem}`)
+  const clean = cleanedVisitor(record)
+  const visitor: Visitor = { name: clean.name ?? '', email: clean.email ?? '' }
+  return record.note === undefined ? visitor : { ...visitor, note: clean.note ?? '' }
 }
 
 function checkRule(name: string, rule: RateRule | undefined): void {
@@ -216,6 +213,21 @@ export function createBookingService(options: BookingServiceOptions): BookingSer
   }
 
   return {
+    async pageSummary(pageId, summaryOptions = {}) {
+      const { clientKey } = summaryOptions
+      if (clientKey !== undefined && limits.listPerClient !== undefined)
+        await limit(`list:client:${clientKey}`, limits.listPerClient, now())
+      const page = await pageOf(pageId)
+      // Each field by name, so no other field of the page can pass.
+      return {
+        id: page.id,
+        title: page.title,
+        timeZone: page.timeZone,
+        slotMinutes: page.slotMinutes,
+        maxDaysAhead: page.maxDaysAhead,
+      }
+    },
+
     async listSlots(pageId, range, listOptions = {}) {
       const at = now()
       const { clientKey } = listOptions

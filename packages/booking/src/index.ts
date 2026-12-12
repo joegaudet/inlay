@@ -18,8 +18,24 @@ export type {
   RateRule,
   SlotClaim,
 } from './ports'
-export { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, createBookingService } from './service'
-export type { BookOptions, BookingResult, BookingService, BookingServiceOptions } from './service'
+export { createBookingService } from './service'
+export type {
+  BookOptions,
+  BookingResult,
+  BookingService,
+  BookingServiceOptions,
+  PageSummary,
+} from './service'
+export { MAX_EMAIL_LENGTH, MAX_NAME_LENGTH, MAX_NOTE_LENGTH, visitorProblems } from './visitor'
+export type { VisitorField } from './visitor'
+export { BookingClientError, createBookingClient, safeMeetingUrl } from './client'
+export type {
+  BookingClient,
+  BookingClientErrorCode,
+  BookingClientOptions,
+  BookingFetch,
+  ClientBooking,
+} from './client'
 export { MAX_DAYS_AHEAD, openSlots, validatePage, withBuffers } from './slots'
 export { WEEKDAYS } from './types'
 export type {

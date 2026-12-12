@@ -17,7 +17,10 @@ This is the first version. It is private: it is not on npm.
 - The ports: `CalendarPort`, `MeetingPort`, `BookingStore`, `Clock` and `RateLimiter`.
 - `createMemoryRateLimiter`: a rate limiter in the memory of one process.
 - `createBookingService`: the server part.
-- `createBookingHandler`: two public HTTP routes on the Fetch API.
+- `createBookingHandler`: three public HTTP routes on the Fetch API.
+- `createBookingClient`: a typed client of the three routes, for the browser.
+- `visitorProblems`: the check of the fields of a visitor, the same in the browser and on the
+  server.
 - `@inlay-ts/booking/testing`: the ports in memory, for tests.
 
 ## What does not exist yet
@@ -143,12 +146,16 @@ meeting link. It has nothing about other events of the owner.
 
 ### The routes
 
-The handler has exactly two routes.
+The handler has exactly three routes.
 
-| Route                                             | Result                                |
-| ------------------------------------------------- | ------------------------------------- |
-| `GET {basePath}/pages/{pageId}/slots?from=…&to=…` | 200 and `{ slots: [{ start, end }] }` |
-| `POST {basePath}/pages/{pageId}/bookings`         | 201 and `{ booking }`                 |
+| Route                                             | Result                                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET {basePath}/pages/{pageId}`                   | 200 and `{ page: { id, title, timeZone, slotMinutes, maxDaysAhead } }` |
+| `GET {basePath}/pages/{pageId}/slots?from=…&to=…` | 200 and `{ slots: [{ start, end }] }`                                  |
+| `POST {basePath}/pages/{pageId}/bookings`         | 201 and `{ booking }`                                                  |
+
+- The page summary has no owner, no tenant, no hours and nothing about other events (FR-A5).
+  It counts in the `listPerClient` limit.
 
 - A time on the wire is an ISO 8601 text with a zone: `2027-01-15T15:00:00Z`.
 - The body of the `POST` is JSON: `{ "start": "…", "visitor": { "name", "email", "note" } }`.
@@ -157,6 +164,29 @@ The handler has exactly two routes.
   (`maxBodyBytes`).
 - Each other path gets 404. Each other method gets 405. They reach no operation.
 - The handler sets no CORS header. It sets `Cache-Control: no-store` on each response.
+
+### The client
+
+```ts
+import { BookingClientError, createBookingClient } from '@inlay-ts/booking'
+
+const client = createBookingClient({ baseUrl: '/booking' })
+const page = await client.page('intro')
+const slots = await client.slots('intro', { start, end })
+const problems = client.checkVisitor(visitor) // [] or ['name', 'email', 'note']
+try {
+  const booking = await client.book('intro', slots[0].start, visitor, { idempotencyKey })
+} catch (error) {
+  if (error instanceof BookingClientError && error.code === 'SLOT_TAKEN') showOtherSlots()
+}
+```
+
+- Each time is an instant, as in the rest of the module. The client writes ISO times on the wire.
+- The client reads each response strictly. A body of a different shape gives `BAD_RESPONSE`. A
+  request with no response gives `NETWORK`. A `RATE_LIMITED` error has `retryAfterMs`.
+- The message of a `BookingClientError` is fixed text with no text from the server.
+- `booking.meetingUrl` is only an `http` or `https` link. `safeMeetingUrl` does this check.
+- `fetch` is an option, so a test can give the handler directly.
 
 ### The errors
 

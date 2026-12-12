@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { BookingError, createBookingService, createMemoryRateLimiter } from '../src/index.ts'
+import {
+  BookingError,
+  createBookingService,
+  createMemoryRateLimiter,
+  visitorProblems,
+} from '../src/index.ts'
 import type { BookingErrorCode, BookingLimits, BookingService, Visitor } from '../src/index.ts'
 import { FakeCalendar, FakeMeetings, MemoryBookingStore, manualClock } from '../src/testing.ts'
 import { DAY, HOUR, MINUTE, at, page } from './fixtures.ts'
@@ -129,6 +134,77 @@ describe('listSlots', () => {
     expect(await codeOf(service.listSlots('intro', friday, { clientKey: 'client-2' }))).toBe(
       'no error',
     )
+  })
+})
+
+describe('pageSummary', () => {
+  it('gives the title, the time zone and the slot length of a page, and nothing more (FR-A5)', async () => {
+    calendar.busy.push({ start: TEN, end: ELEVEN, ...{ title: 'Board meeting' } })
+    const summary = await service.pageSummary('intro', client)
+    expect(summary).toEqual({
+      id: 'intro',
+      title: 'Intro call',
+      timeZone: 'America/New_York',
+      slotMinutes: 60,
+      maxDaysAhead: 365,
+    })
+    // No owner, no tenant, no hours and no busy time.
+    expect(JSON.stringify(summary)).not.toMatch(/owner-1|acme|Board|09:00/)
+    expect(calendar.queries).toEqual([])
+  })
+
+  it('refuses a page that does not exist, a page id that is not valid and a bad page', async () => {
+    expect(await codeOf(service.pageSummary('nope', client))).toBe('PAGE_NOT_FOUND')
+    expect(await codeOf(service.pageSummary('a/b', client))).toBe('INVALID_INPUT')
+    store.putPage(page({ timeZone: 'Mars/Olympus' }))
+    expect(await codeOf(service.pageSummary('intro', client))).toBe('INVALID_PAGE')
+  })
+
+  it('counts in the list limit of the client', async () => {
+    build({ limits: { listPerClient: { limit: 1, windowMs: HOUR } } })
+    await service.listSlots('intro', friday, client)
+    expect(await codeOf(service.pageSummary('intro', client))).toBe('RATE_LIMITED')
+    expect(await codeOf(service.pageSummary('intro', { clientKey: 'client-2' }))).toBe('no error')
+  })
+})
+
+describe('visitorProblems', () => {
+  it('gives no problem for a valid visitor', () => {
+    expect(visitorProblems(ada)).toEqual([])
+    expect(visitorProblems(bob)).toEqual([])
+  })
+
+  it('gives each field that is not valid, in the order name, email, note', () => {
+    expect(visitorProblems({ name: ' ', email: 'ada', note: 'x'.repeat(1001) })).toEqual([
+      'name',
+      'email',
+      'note',
+    ])
+    expect(visitorProblems({ name: 'Ada', email: 'ada@localhost' })).toEqual(['email'])
+    expect(visitorProblems({ name: 'Ada\nB', email: ada.email, note: 'ok\n' })).toEqual(['name'])
+  })
+
+  it('agrees with book: the first problem is the field of the INVALID_INPUT error', async () => {
+    const visitors: Visitor[] = [
+      ada,
+      { name: '', email: 'x' },
+      { name: 'Ada', email: 'ada@example' },
+      { name: 'Ada', email: 'ada@example.com', note: 'a\u0007' },
+      { name: '  Ada  ', email: ' ada@example.com ', note: 'line\r\nline' },
+    ]
+    for (const visitor of visitors) {
+      const problems = visitorProblems(visitor)
+      const run = service.book('intro', TEN, visitor, client)
+      if (problems.length === 0) expect(await codeOf(run)).toBe('no error')
+      else
+        await expect(run).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          field: `visitor.${problems[0]}`,
+        })
+      store = new MemoryBookingStore([page()])
+      calendar = new FakeCalendar()
+      build()
+    }
   })
 })
 

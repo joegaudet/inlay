@@ -1,5 +1,5 @@
 // The public HTTP part of the booking module, on the Fetch API (`Request` and `Response`). It has
-// two routes. A request for any other path or method gets an error and reaches no operation.
+// three routes. A request for any other path or method gets an error and reaches no operation.
 import { BookingError } from './errors'
 import type { BookingService } from './service'
 import type { Instant, Visitor } from './types'
@@ -110,8 +110,10 @@ function parseBody(bytes: Uint8Array): { start: unknown; visitor: unknown } {
 }
 
 /**
- * Makes the public handler of a booking service. It has exactly two routes:
+ * Makes the public handler of a booking service. It has exactly three routes:
  *
+ * - `GET {basePath}/pages/{pageId}` gives `{ page: { id, title, timeZone, slotMinutes,
+ *   maxDaysAhead } }`.
  * - `GET {basePath}/pages/{pageId}/slots?from={ISO time}&to={ISO time}` gives
  *   `{ slots: [{ start, end }] }`.
  * - `POST {basePath}/pages/{pageId}/bookings` with the JSON body `{ start, visitor }` and an
@@ -145,6 +147,19 @@ export function createBookingHandler(
     const range = { start: instantOf(one('from'), 'from'), end: instantOf(one('to'), 'to') }
     const found = await service.listSlots(pageId, range, { clientKey: clientKeyOf(request) })
     return json(200, { slots: found.map(slot => ({ start: iso(slot.start), end: iso(slot.end) })) })
+  }
+
+  async function summary(request: Request, pageId: string): Promise<Response> {
+    const page = await service.pageSummary(pageId, { clientKey: clientKeyOf(request) })
+    return json(200, {
+      page: {
+        id: page.id,
+        title: page.title,
+        timeZone: page.timeZone,
+        slotMinutes: page.slotMinutes,
+        maxDaysAhead: page.maxDaysAhead,
+      },
+    })
   }
 
   async function book(request: Request, pageId: string): Promise<Response> {
@@ -183,6 +198,10 @@ export function createBookingHandler(
       const [pageId, route, ...more] = url.pathname.slice(prefix.length).split('/')
       if (pageId === undefined || !PAGE_ID.test(pageId) || more.length > 0)
         return httpError('NOT_FOUND')
+      if (route === undefined)
+        return request.method === 'GET'
+          ? await summary(request, pageId)
+          : httpError('METHOD_NOT_ALLOWED', { allow: 'GET' })
       if (route === 'slots')
         return request.method === 'GET'
           ? await slots(request, url, pageId)
